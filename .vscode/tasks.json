@@ -1,0 +1,58 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "MicroPython: Live Run (mount sd)",
+            "type": "shell",
+            "command": "uv run mpremote mount sd + exec \"import main\"",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Open REPL",
+            "type": "shell",
+            "command": "uv run mpremote repl",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Mount sd and REPL",
+            "type": "shell",
+            "command": "uv run mpremote mount sd + repl",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Deploy sd/ to board",
+            "type": "shell",
+            "command": "uv run mpremote fs cp -r sd/. :/sd/",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Deploy flash/boot.py",
+            "type": "shell",
+            "command": "uv run mpremote fs cp flash/boot.py :/flash/boot.py",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Soft Reset",
+            "type": "shell",
+            "command": "uv run mpremote soft-reset",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Install/Update PYBv1.1 Stubs",
+            "type": "shell",
+            "command": "uv pip install -U micropython-stm32-pybv11-stubs --target typings",
+            "problemMatcher": []
+        },
+        {
+            "label": "Check: Lint & Typecheck",
+            "type": "shell",
+            "command": "uv run ruff check flash sd; uv run pyright",
+            "group": "test",
+            "problemMatcher": []
+        }
+    ]
+}
