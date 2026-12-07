@@ -2,6 +2,7 @@ import pyb
 
 from motor_driver import DualMotorDriver
 
+
 leds = [pyb.LED(i) for i in range(1, 5)]
 driver = DualMotorDriver()
 
@@ -10,8 +11,12 @@ def demo_motor():
     driver.demo()
 
 
-def main():
-    print('rover main')
+def all_leds_off():
+    for l in leds:
+        l.off()
+
+
+def demo_leds():
     for i in range(3):
         for led in leds:
             led.toggle()
@@ -22,11 +27,15 @@ def main():
             pyb.delay(50)
             led.toggle()
     all_leds_off()
-    usr_switch = pyb.Switch()
-    usr_switch.callback(demo_motor)
+
+
+def demo():
+    demo_leds()
     demo_motor()
 
 
-def all_leds_off():
-    for l in leds:
-        l.off()
+def main():
+    print('rover main')
+    demo()
+    usr_switch = pyb.Switch()
+    usr_switch.callback(demo)

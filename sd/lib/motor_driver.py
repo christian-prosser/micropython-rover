@@ -15,8 +15,6 @@ class DualMotorDriver:
     SparkFun Dual Motor Driver - TB6612FNG (1A)
     https://www.sparkfun.com/products/9457
 
-    motor A connected between A01 and A02
-    motor B connected between B01 and B02
     """
 
     def __init__(self, stby_pin=pyb.Pin.board.X17, ain1_pin=pyb.Pin.board.Y6, ain2_pin=pyb.Pin.board.Y5, pwma_pin=pyb.Pin.board.Y7, bin1_pin=pyb.Pin.board.X11, bin2_pin=pyb.Pin.board.X12, pwmb_pin=pyb.Pin.board.Y8):
@@ -45,17 +43,32 @@ class DualMotorDriver:
         self._pwmb_ch = timer.channel(2, pyb.Timer.PWM, pin=self._pwmb, pulse_width=420000)
 
     def demo(self):
-        self.move(MOTOR_A, 255, DIR_CCW)  # motor 1, full speed CCW
-        self.move(MOTOR_B, 255, DIR_CCW)  # motor 2, full speed CCW
+        self.move(MOTOR_A, 255, DIR_CCW)
+        self.move(MOTOR_B, 255, DIR_CW)
 
-        pyb.delay(1000)  # go for 1 second
+        pyb.delay(500)  # go for 1 second
         # self.standby()  # enter standby
         # pyb.delay(250)  # hold for 250ms until move again
         #
-        self.move(MOTOR_A, 255, DIR_CW)  # motor A, half speed CW
-        self.move(MOTOR_B, 255, DIR_CW)  # motor B, half speed CW
+        self.move(MOTOR_A, 255, DIR_CW)
+        self.move(MOTOR_B, 255, DIR_CCW)
 
-        pyb.delay(1000)
+        pyb.delay(500)
+
+        self.move(MOTOR_A, 255, DIR_CCW)
+        self.move(MOTOR_B, 255, DIR_CCW)
+
+        pyb.delay(2000)
+
+        self.move(MOTOR_A, 150, DIR_CCW)
+        self.move(MOTOR_B, 100, DIR_CCW)
+
+        pyb.delay(2000)
+
+        self.move(MOTOR_A, 100, DIR_CCW)
+        self.move(MOTOR_B, 150, DIR_CCW)
+
+        pyb.delay(2000)
         self.stop(MOTOR_AB)
         self.standby()
 
@@ -102,7 +115,7 @@ class DualMotorDriver:
     def move(self, motor, speed, direction=DIR_CW):
         """
         Move specific motor at speed and direction (defaults to clockwise)
-        :param motor: 0 for A 1 for B, 2 for both A and B
+        :param motor: 0 for A, 1 for B, 2 for both A and B
         :param speed: 0 is off, and 100 is full speed (-ve speed reverses direction)
         :param direction: 0 clockwise, 1 counter-clockwise
         :return:
