@@ -1,3 +1,23 @@
-# PyCharm
+# Python / uv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+
+# MicroPython type stubs (installed via `uv run` / `uv pip install --target typings`)
+typings/
+
+# Editors / IDEs
 .idea/
-node_modules/
+.vscode/*.log
+
+# Firmware downloads (keep binary .dfu/.hex images out of git)
+*.dfu
+*.hex
+*.bin
+
+# OS
+Thumbs.db
+.DS_Store
