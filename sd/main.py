@@ -1,4 +1,4 @@
-# main.py -- put your code here!
+# main.py -- entry point executed after boot.py
 import rover
 
 rover.main()

@@ -4,6 +4,7 @@
 #
 # Copyright 2014 - Sergio Conde Gómez <skgsergio@gmail.com>
 # Improved by Mithru Vigneshwara
+# Modernized for MicroPython v1.29+ using machine.Pin and machine.time_pulse_us.
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -19,54 +20,43 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 ##
 
-import pyb
+import time
+
+import machine
 
 
 class Ultrasonic:
-    def __init__(self, tPin, ePin):
-        # WARNING: Don't use PA4-X5 or PA5-X6 as echo pin without a 1k resistor
+    def __init__(self, tPin, ePin, timeout_us=30_000):
+        # WARNING: Don't use PA4-X5 or PA5-X6 as echo pin without a 1k resistor.
         self.triggerPin = tPin
         self.echoPin = ePin
+        self.timeout_us = timeout_us
 
-        # Init trigger pin (out)
-        self.trigger = pyb.Pin(self.triggerPin)
-        self.trigger.init(pyb.Pin.OUT_PP, pyb.Pin.PULL_NONE)
-        self.trigger.low()
+        # Init trigger pin (output, low)
+        self.trigger = machine.Pin(self.triggerPin, machine.Pin.OUT, value=0)
 
-        # Init echo pin (in)
-        self.echo = pyb.Pin(self.echoPin)
-        self.echo.init(pyb.Pin.IN, pyb.Pin.PULL_NONE)
+        # Init echo pin (input)
+        self.echo = machine.Pin(self.echoPin, machine.Pin.IN)
 
     def distance_in_inches(self):
-        return (self.distance_in_cm() * 0.3937)
+        cm = self.distance_in_cm()
+        if cm is None:
+            return None
+        return cm * 0.3937
 
     def distance_in_cm(self):
-        start = 0
-        end = 0
+        # Ensure trigger starts low, then send a 10us pulse.
+        self.trigger.value(0)
+        time.sleep_us(2)
+        self.trigger.value(1)
+        time.sleep_us(10)
+        self.trigger.value(0)
 
-        # Create a microseconds counter.
-        micros = pyb.Timer(2, prescaler=83, period=0x3fffffff)
-        micros.counter(0)
+        # Measure duration of the high echo pulse in microseconds.
+        duration_us = machine.time_pulse_us(self.echo, 1, self.timeout_us)
+        if duration_us < 0:
+            # -1: timed out waiting for pulse start; -2: timed out during pulse
+            return None
 
-        # Send a 10us pulse.
-        self.trigger.high()
-        pyb.udelay(10)
-        self.trigger.low()
-
-        # Wait 'till whe pulse starts.
-        while self.echo.value() == 0:
-            start = micros.counter()
-
-        # Wait 'till the pulse is gone.
-        while self.echo.value() == 1:
-            end = micros.counter()
-
-        # Deinit the microseconds counter
-        micros.deinit()
-
-        # Calc the duration of the recieved pulse, divide the result by
-        # 2 (round-trip) and divide it by 29 (the speed of sound is
-        # 340 m/s and that is 29 us/cm).
-        dist_in_cm = ((end - start) / 2) / 29
-
-        return dist_in_cm
+        # Round-trip duration / 2 / 29.1 us per cm (speed of sound ~343 m/s)
+        return (duration_us / 2) / 29.1

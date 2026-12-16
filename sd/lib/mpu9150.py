@@ -1,6 +1,6 @@
-'''
-mpu9150 is a micropython module for the InvenSense MPU9150 sensor.
-It measures acceleration, turn rate and the magnetic field in three axis.
+"""
+mpu9150 is a MicroPython module for the InvenSense MPU9150 sensor.
+It measures acceleration, turn rate and the magnetic field in three axes.
 
 The MIT License (MIT)
 Copyright (c) 2014 Sebastian Plamauer, oeplse@gmail.com
@@ -19,333 +19,268 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
-'''
+"""
 # 25 Oct 2014 includes magnetometer corrections and support for non-blocking read
 # Fixes to passthrough method.
+# Modernized for MicroPython v1.29+ (machine.I2C, exact struct byte sizes).
 
-import pyb
-import os
 from struct import unpack as unp
 
-class MPU9150():
-    '''
-    Module for the MPU9150 9DOF IMU. Pass X or Y according to on which side the
-    sensor is connected. Pass 1 for the first, 2 for the second connected sensor.
-    By default interrupts are disabled while reading or writing to the device. This
-    prevents occasional bus lockups in the presence of pin interrupts, at the cost
-    of disabling interrupts for about 250uS.
-    '''
+import machine
 
-    _mpu_addr = (104, 105)  # addresses of MPU9150
-                            # there can be two devices
-                            # connected, first on 104,
-                            # second on 105
-    _mag_addr = 12
+
+class MPU9150:
+    """
+    Module for the MPU9150 9DOF IMU. Pass 'X' or 'Y' according to which side
+    the sensor is connected to (or pass an existing machine.I2C instance).
+    Pass 1 for the first, 2 for the second connected sensor.
+    By default interrupts are disabled while reading or writing to the device.
+    """
+
+    _mpu_addr = (104, 105)  # 0x68, 0x69
+    _mag_addr = 12  # 0x0C
     _I2Cerror = "I2C communication failure"
-    # init
-    def __init__(self, side_str=None, no_of_dev=None, disable_interrupts=None):
 
-        # choose which i2c port to use
-        if side_str == 'X':
-            side = 1
-        elif side_str == 'Y':
-            side = 2
+    def __init__(self, side_str=None, no_of_dev=None, disable_interrupts=None, i2c=None):
+        if i2c is not None:
+            self._mpu_i2c = i2c
         else:
-            print('pass either X or Y, defaulting to X')
-            side = 1
+            if side_str == "X":
+                side = 1
+            elif side_str == "Y":
+                side = 2
+            else:
+                print("pass either X or Y, defaulting to X")
+                side = 1
+            self._mpu_i2c = machine.I2C(side)
 
-        # choose which sensor to use if two are connected
         if no_of_dev is None:
-            print('pass either 1 or 2, defaulting to 1')
+            print("pass either 1 or 2, defaulting to 1")
             no_of_dev = 1
 
-        self.mag_ready = False # Magnetometer control: set by status check, read and cleared by get_mag_raw
-        self.timeout = 10
-
-        # create i2c object
+        self.mag_ready = False
         self.disable_interrupts = False
-        self._mpu_i2c = pyb.I2C(side, pyb.I2C.MASTER)
-        self.mpu_addr = int(self._mpu_addr[no_of_dev-1])
+        self.mpu_addr = int(self._mpu_addr[no_of_dev - 1])
         self.mag_addr = self._mag_addr
-        self.chip_id = int(unp('>h', self._read(1, 0x75, self.mpu_addr))[0])
+        self.chip_id = self._read(1, 0x75, self.mpu_addr)[0]
 
-        # now apply user setting for interrupts
         if disable_interrupts is True:
             self.disable_interrupts = True
         elif disable_interrupts is False:
             self.disable_interrupts = False
         else:
-            print('pass either True or False, defaulting to True')
+            print("pass either True or False, defaulting to True")
             self.disable_interrupts = True
 
-        # wake it up
+        self._ar = 3
+        self._gr = 3
+
         self.wake()
-        self.passthrough(True) # Enable mag access from main I2C bus
+        self.passthrough(True)  # Enable magnetometer access on main I2C bus
         self.mag_correction = (1.0, 1.0, 1.0)
         try:
             self.mag_correction = self._get_mag_corrections()
         except OSError:
             print(MPU9150._I2Cerror)
         self.accel_range(3)
-        self._ar = self.accel_range()
         self.gyro_range(3)
-        self._gr = self.gyro_range()
 
-    # read from device
     def _read(self, count, memaddr, devaddr):
-        '''
-        Perform a memory read. Caller should trap OSError. Possible values of
-        error args[0]: errorno.ETIMEDOUT errno.EBUSY or errno.EIO
-        '''
-        irq_state = True
+        """Perform an I2C register read. Caller should trap OSError."""
+        irq_state = 0
         if self.disable_interrupts:
-            irq_state = pyb.disable_irq()
-        result = self._mpu_i2c.mem_read(count,
-                                        devaddr,
-                                        memaddr,
-                                        timeout=self.timeout)
-        pyb.enable_irq(irq_state)
-        return result
+            irq_state = machine.disable_irq()
+        try:
+            return self._mpu_i2c.readfrom_mem(devaddr, memaddr, count)
+        finally:
+            if self.disable_interrupts:
+                machine.enable_irq(irq_state)
 
-    # write to device
     def _write(self, data, memaddr, devaddr):
-        '''
-        Perform a memory write. Caller should trap OSError.
-        '''
-        irq_state = True
+        """Perform an I2C register write. Caller should trap OSError."""
+        buf = bytes((data,)) if isinstance(data, int) else data
+        irq_state = 0
         if self.disable_interrupts:
-            irq_state = pyb.disable_irq()
-        result = self._mpu_i2c.mem_write(data,
-                                         devaddr,
-                                         memaddr,
-                                         timeout=self.timeout)
-        pyb.enable_irq(irq_state)
-        return result
+            irq_state = machine.disable_irq()
+        try:
+            self._mpu_i2c.writeto_mem(devaddr, memaddr, buf)
+        finally:
+            if self.disable_interrupts:
+                machine.enable_irq(irq_state)
 
-    # wake
     def wake(self):
-        '''
-        Wakes the device.
-        '''
+        """Wakes the device."""
         try:
             self._write(0x01, 0x6B, self.mpu_addr)
         except OSError:
             print(MPU9150._I2Cerror)
-        return 'awake'
+        return "awake"
 
-    # mode
     def sleep(self):
-        '''
-        Sets the device to sleep mode.
-        '''
+        """Sets the device to sleep mode."""
         try:
             self._write(0x40, 0x6B, self.mpu_addr)
         except OSError:
             print(MPU9150._I2Cerror)
-        return 'asleep'
+        return "asleep"
 
-    # passthrough
     def passthrough(self, mode=None):
-        '''
-        Returns passthrough mode, pass True or False to activate/deactivate.
-        '''
-        # set mode
+        """Returns passthrough mode, pass True or False to activate/deactivate."""
         try:
             if mode is None:
                 pass
-            elif mode == True:
+            elif mode is True:
                 self._write(0x02, 0x37, self.mpu_addr)
                 self._write(0x00, 0x6A, self.mpu_addr)
-            elif mode == False:
+            elif mode is False:
                 self._write(0x00, 0x37, self.mpu_addr)
                 self._write(0x00, 0x6A, self.mpu_addr)
             else:
-                print('pass either True or False')
+                print("pass either True or False")
 
-            # get mode
-            if self._read(1, 0x37, self.mpu_addr)[0] & 0x02: # This is more robust (other bits may be set) == b'\x02':
-                return True
-            else:
-                return False
+            return bool(self._read(1, 0x37, self.mpu_addr)[0] & 0x02)
         except OSError:
             print(MPU9150._I2Cerror)
+            return None
 
-    # sample rate
     def sample_rate(self, rate=None):
-        '''
+        """
         Returns the sample rate or sets it to the passed arg in Hz. Note that
         not all sample rates are possible. Check the return value to see which
         rate was actually set.
-        '''
-
-        gyro_rate = 8000 # Hz
-
-        # set rate
+        """
+        gyro_rate = 8000  # Hz
         try:
             if rate is not None:
-                rate_div = int( gyro_rate/rate - 1 )
+                rate_div = int(gyro_rate / rate - 1)
                 if rate_div > 255:
                     rate_div = 255
+                elif rate_div < 0:
+                    rate_div = 0
                 self._write(rate_div, 0x19, self.mpu_addr)
 
-            # get rate
-            rate = gyro_rate/(unp('<H', self._read(1, 0x19, self.mpu_addr))[0]+1)
+            return gyro_rate / (self._read(1, 0x19, self.mpu_addr)[0] + 1)
         except OSError:
-            rate = None
-        return rate
+            return None
 
-    # accelerometer range
     def accel_range(self, accel_range=None):
-        '''
+        """
         Returns the accelerometer range or sets it to the passed arg.
         Pass:               0   1   2   3
-        for range +/-:      2   4   8   16  g 
-        '''
-        # set range
+        for range +/-:      2   4   8   16  g
+        """
         try:
-            if accel_range is None:
-                pass
-            else:
+            if accel_range is not None:
                 ar = (0x00, 0x08, 0x10, 0x18)
                 try:
                     self._write(ar[accel_range], 0x1C, self.mpu_addr)
                 except IndexError:
-                    print('accel_range can only be 0, 1, 2 or 3')
-            # get range
-            ari = int(unp('<H', self._read(1, 0x1C, self.mpu_addr))[0]/8)
+                    print("accel_range can only be 0, 1, 2 or 3")
+            ari = self._read(1, 0x1C, self.mpu_addr)[0] // 8
         except OSError:
             ari = None
         if ari is not None:
             self._ar = ari
         return ari
 
-    # gyroscope range
     def gyro_range(self, gyro_range=None):
-        '''
+        """
         Returns the gyroscope range or sets it to the passed arg.
         Pass:               0   1   2    3
         for range +/-:      250 500 1000 2000  degrees/second
-        '''
-        # set range
+        """
         try:
-            if gyro_range is None:
-                pass
-            else:
+            if gyro_range is not None:
                 gr = (0x00, 0x08, 0x10, 0x18)
                 try:
                     self._write(gr[gyro_range], 0x1B, self.mpu_addr)
                 except IndexError:
-                    print('gyro_range can only be 0, 1, 2 or 3')
-            # get range
-            gri = int(unp('<H', self._read(1, 0x1B, self.mpu_addr))[0]/8)
+                    print("gyro_range can only be 0, 1, 2 or 3")
+            gri = self._read(1, 0x1B, self.mpu_addr)[0] // 8
         except OSError:
             gri = None
-
         if gri is not None:
             self._gr = gri
         return gri
 
-    # get raw temperature
     def get_temperature_raw(self):
-        '''
-        Returns the temperature in bytes.
-        '''
+        """Returns the temperature in bytes."""
         try:
-            t = self._read(2, 0x41, self.mpu_addr)
+            return self._read(2, 0x41, self.mpu_addr)
         except OSError:
-            t = b'\x00\x00'
-        return t
+            return b"\x00\x00"
 
-    # get temperature
     def get_temperature(self):
-        '''
-        Returns the temperature in degree C.
-        '''
-        return unp('>h', self.get_temperature_raw())[0]/340 + 35
+        """Returns the temperature in degrees C."""
+        return unp(">h", self.get_temperature_raw())[0] / 340 + 35
 
-    # get raw acceleration
     def get_accel_raw(self):
-        '''
-        Returns the accelerations on xyz in bytes.
-        '''
+        """Returns the accelerations on xyz in bytes."""
         try:
-            axyz = self._read(6, 0x3B, self.mpu_addr)
+            return self._read(6, 0x3B, self.mpu_addr)
         except OSError:
-            axyz = b'\x00\x00\x00\x00\x00\x00'
-        return axyz
+            return b"\x00\x00\x00\x00\x00\x00"
 
-    # get acceleration
     def get_accel(self, xyz=None):
-        '''
-        Returns the accelerations on axis passed in arg. Pass xyz or every 
-        subset of this string. None defaults to xyz.
-        '''
+        """
+        Returns the accelerations on axes passed in arg. Pass 'xyz' or any
+        subset of this string. None defaults to 'xyz'.
+        """
         if xyz is None:
-            xyz = 'xyz'
+            xyz = "xyz"
         scale = (16384, 8192, 4096, 2048)
         raw = self.get_accel_raw()
-        axyz = {'x': unp('>h', raw[0:2])[0]/scale[self._ar],
-                'y': unp('>h', raw[2:4])[0]/scale[self._ar],
-                'z': unp('>h', raw[4:6])[0]/scale[self._ar]}
+        axyz = {
+            "x": unp(">h", raw[0:2])[0] / scale[self._ar],
+            "y": unp(">h", raw[2:4])[0] / scale[self._ar],
+            "z": unp(">h", raw[4:6])[0] / scale[self._ar],
+        }
+        return [axyz[char] for char in xyz]
 
-        aout = []
-        for char in xyz:
-            aout.append(axyz[char])
-        return aout
-
-    # get raw gyro
     def get_gyro_raw(self):
-        '''
-        Returns the turn rate on xyz in bytes.
-        '''
+        """Returns the turn rate on xyz in bytes."""
         try:
-            gxyz = self._read(6, 0x43, self.mpu_addr)
+            return self._read(6, 0x43, self.mpu_addr)
         except OSError:
-            gxyz = b'\x00\x00\x00\x00\x00\x00'
-        return gxyz
+            return b"\x00\x00\x00\x00\x00\x00"
 
-    # get gyro
     def get_gyro(self, xyz=None):
-        '''
-        Returns the turn rate on axis passed in arg in deg/s. Pass xyz or every 
-        subset of this string. None defaults to xyz.
-        '''
+        """
+        Returns the turn rate on axes passed in arg in deg/s. Pass 'xyz' or any
+        subset of this string. None defaults to 'xyz'.
+        """
         if xyz is None:
-            xyz = 'xyz'
+            xyz = "xyz"
         scale = (131, 65.5, 32.8, 16.4)
         raw = self.get_gyro_raw()
-        gxyz = {'x': unp('>h', raw[0:2])[0]/scale[self._gr],
-                'y': unp('>h', raw[2:4])[0]/scale[self._gr],
-                'z': unp('>h', raw[4:6])[0]/scale[self._gr]}
+        gxyz = {
+            "x": unp(">h", raw[0:2])[0] / scale[self._gr],
+            "y": unp(">h", raw[2:4])[0] / scale[self._gr],
+            "z": unp(">h", raw[4:6])[0] / scale[self._gr],
+        }
+        return [gxyz[char] for char in xyz]
 
-        gout = []
-        for char in xyz:
-            gout.append(gxyz[char])
-        return gout
-
-    # get raw mag
     def get_mag_raw(self):
-        '''
-        Returns the mag on xyz in bytes.
-        '''
+        """Returns the magnetometer readings on xyz in bytes."""
         try:
-            if not self.mag_ready: # Blocking read, trigger mag and wait
+            if not self.mag_ready:  # Blocking read, trigger mag and wait
                 self._write(0x01, 0x0A, self.mag_addr)
-                while self._read(1, 0x02, self.mag_addr) != b'\x01':
+                while self._read(1, 0x02, self.mag_addr) != b"\x01":
                     pass
             mxyz = self._read(6, 0x03, self.mag_addr)
             self.mag_ready = False
         except OSError:
-            mxyz = b'\x00\x00\x00\x00\x00\x00'
+            mxyz = b"\x00\x00\x00\x00\x00\x00"
         return mxyz
 
     def get_mag_status(self):
-        '''
-        Support for nonblocking magnetometer reads. Returns a function instance.
-        The first call to a function instance initiates the hardware and returns None.
+        """
+        Support for non-blocking magnetometer reads. Returns a closure.
+        The first call initiates the hardware and returns None.
         Subsequent calls test the mag status: not ready None, ready 1, error 2.
-        '''
+        """
         init = True
+
         def make_magread():
             nonlocal init
             try:
@@ -353,42 +288,39 @@ class MPU9150():
                     self._write(0x01, 0x0A, self.mag_addr)
                     init = False
                     return None
-                #test the device
-                if self._read(1, 0x02, self.mag_addr) == b'\x01':
-                    self.mag_ready = True # Stop get_mag_raw from re-initialising the hardware
+                if self._read(1, 0x02, self.mag_addr) == b"\x01":
+                    self.mag_ready = True
                     return 1
-                return None # Not yet ready
+                return None
             except OSError:
                 return 2
+
         return make_magread
 
     def _get_mag_corrections(self):
-        '''
-        Read magnetometer correction values from ROM. Perform the maths as decribed
-        on page 59 of register map and store the results.
-        '''
+        """
+        Read magnetometer correction values from ROM. Perform the maths as described
+        on page 59 of the register map and store the results.
+        """
         self._write(0x0F, 0x0A, self.mag_addr)
         data = self._read(3, 0x10, self.mag_addr)
-        x = (0.5*(data[0] -128))/128 + 1
-        y = (0.5*(data[1] -128))/128 + 1
-        z = (0.5*(data[2] -128))/128 + 1
+        x = (0.5 * (data[0] - 128)) / 128 + 1
+        y = (0.5 * (data[1] - 128)) / 128 + 1
+        z = (0.5 * (data[2] - 128)) / 128 + 1
         return (x, y, z)
 
-    # get mag
     def get_mag(self, xyz=None):
-        '''
-        Returns the compass data on axis passed in arg in uT. Pass xyz or every 
-        subset of this string. None defaults to xyz.
-        '''
+        """
+        Returns the compass data on axes passed in arg in uT. Pass 'xyz' or any
+        subset of this string. None defaults to 'xyz'.
+        """
         if xyz is None:
-            xyz = 'xyz'
+            xyz = "xyz"
         scale = 3.33198
-        raw = self.get_mag_raw() # Note axis twiddling
-        mxyz = {'y': unp('<h', raw[0:2])[0]*self.mag_correction[1]/scale,
-                'x': unp('<h', raw[2:4])[0]*self.mag_correction[0]/scale,
-                'z': -unp('<h', raw[4:6])[0]*self.mag_correction[2]/scale}
-
-        mout = []
-        for char in xyz:
-            mout.append(mxyz[char])
-        return mout
+        raw = self.get_mag_raw()  # Note axis twiddling
+        mxyz = {
+            "y": unp("<h", raw[0:2])[0] * self.mag_correction[1] / scale,
+            "x": unp("<h", raw[2:4])[0] * self.mag_correction[0] / scale,
+            "z": -unp("<h", raw[4:6])[0] * self.mag_correction[2] / scale,
+        }
+        return [mxyz[char] for char in xyz]
