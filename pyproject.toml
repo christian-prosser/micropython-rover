@@ -27,7 +27,19 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["rover", "lib", "motor_driver", "bmp180", "mpu9150", "ultrasonic"]
+known-first-party = [
+    "config",
+    "rover",
+    "shakedown",
+    "lib",
+    "motor_driver",
+    "bmp180",
+    "mpu9150",
+    "ultrasonic",
+    "servo",
+    "bluetooth",
+    "tests",
+]
 
 [tool.pyright]
 include = ["flash", "sd"]

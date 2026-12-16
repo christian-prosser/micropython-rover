@@ -48,9 +48,9 @@
             "problemMatcher": []
         },
         {
-            "label": "Check: Lint & Typecheck",
+            "label": "Check: Tests, Lint & Typecheck",
             "type": "shell",
-            "command": "uv run ruff check flash sd; uv run pyright",
+            "command": "uv run python -m unittest discover -s tests -v; uv run ruff check flash sd tests; uv run pyright",
             "group": "test",
             "problemMatcher": []
         }
