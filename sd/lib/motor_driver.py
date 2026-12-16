@@ -1,152 +1,284 @@
+"""TB6612FNG dual H-bridge motor driver and differential-drive helper.
+
+SparkFun Dual Motor Driver - TB6612FNG (1A):
+https://www.sparkfun.com/products/9457
+
+TB6612FNG Truth Table:
+| IN1 | IN2 | PWM | STBY | OUT1 | OUT2 | Mode                 |
+|-----|-----|-----|------|------|------|----------------------|
+| H   | H   | H/L | H    | L    | L    | Short brake          |
+| L   | H   | H   | H    | L    | H    | CCW                  |
+| L   | H   | L   | H    | L    | L    | Short brake          |
+| H   | L   | H   | H    | H    | L    | CW                   |
+| H   | L   | L   | H    | L    | L    | Short brake          |
+| L   | L   | H/L | H    | OFF  | OFF  | Stop (High-Z coast)  |
+| H/L | H/L | H/L | L    | OFF  | OFF  | Standby (High-Z)     |
+"""
+
 import time
 
-import pyb
+import machine
 from micropython import const
 
 MOTOR_A = const(0)
 MOTOR_B = const(1)
 MOTOR_AB = const(2)
-DIR_CW = const(0)
-DIR_CCW = const(1)
-HIGH = const(1)
-LOW = const(0)
+
+DIR_CCW = const(0)
+DIR_CW = const(1)
+
 MAX_SPEED = const(100)
+_MAX_U16 = const(65535)
+
+
+def _as_out_pin(pin):
+    if isinstance(pin, machine.Pin):
+        pin.init(machine.Pin.OUT, value=0)
+        return pin
+    return machine.Pin(pin, machine.Pin.OUT, value=0)
+
+
+def _percent_to_u16(percent):
+    if percent <= 0:
+        return 0
+    if percent >= MAX_SPEED:
+        return _MAX_U16
+    return int(percent * _MAX_U16 / MAX_SPEED)
 
 
 class DualMotorDriver:
-    """
-    SparkFun Dual Motor Driver - TB6612FNG (1A)
-    https://www.sparkfun.com/products/9457
+    """Low-level electrical driver for a TB6612FNG dual motor controller."""
 
-    Motor A connected between A01 and A02.
-    Motor B connected between B01 and B02.
+    def __init__(
+        self,
+        stby_pin="X17",
+        ain1_pin="Y6",
+        ain2_pin="Y5",
+        pwma_pin="Y7",
+        bin1_pin="X11",
+        bin2_pin="X12",
+        pwmb_pin="Y8",
+        pwm_freq=20_000,
+        invert_a=False,
+        invert_b=False,
+    ):
+        self._stby = _as_out_pin(stby_pin)
+
+        # Motor A
+        self._ain1 = _as_out_pin(ain1_pin)
+        self._ain2 = _as_out_pin(ain2_pin)
+        self._pwma = machine.PWM(machine.Pin(pwma_pin), freq=pwm_freq, duty_u16=0)
+
+        # Motor B
+        self._bin1 = _as_out_pin(bin1_pin)
+        self._bin2 = _as_out_pin(bin2_pin)
+        self._pwmb = machine.PWM(machine.Pin(pwmb_pin), freq=pwm_freq, duty_u16=0)
+
+        self._invert_a = bool(invert_a)
+        self._invert_b = bool(invert_b)
+
+        # Track signed speeds (-100..+100) for direction-change glitch prevention
+        self._speed_a = 0.0
+        self._speed_b = 0.0
+
+    def wake(self):
+        """Disable standby mode so the H-bridges can drive the motors."""
+        self._stby.value(1)
+
+    # Alias preserved for backwards compatibility
+    start_up = wake
+
+    def standby(self):
+        """Enter low-power standby (high-impedance outputs, 0% PWM)."""
+        self._pwma.duty_u16(0)
+        self._pwmb.duty_u16(0)
+        self._ain1.value(0)
+        self._ain2.value(0)
+        self._bin1.value(0)
+        self._bin2.value(0)
+        self._stby.value(0)
+        self._speed_a = 0.0
+        self._speed_b = 0.0
+
+    def coast(self, motor=MOTOR_AB):
+        """Stop motor(s) in high-impedance coast mode (non-blocking, 0% PWM)."""
+        self._validate_motor(motor)
+        if motor in (MOTOR_A, MOTOR_AB):
+            self._pwma.duty_u16(0)
+            self._ain1.value(0)
+            self._ain2.value(0)
+            self._speed_a = 0.0
+        if motor in (MOTOR_B, MOTOR_AB):
+            self._pwmb.duty_u16(0)
+            self._bin1.value(0)
+            self._bin2.value(0)
+            self._speed_b = 0.0
+
+    def short_brake(self, motor=MOTOR_AB):
+        """Engage active short brake on motor(s) (non-blocking)."""
+        self._validate_motor(motor)
+        self.wake()
+        if motor in (MOTOR_A, MOTOR_AB):
+            self._pwma.duty_u16(0)
+            self._ain1.value(1)
+            self._ain2.value(1)
+            self._speed_a = 0.0
+        if motor in (MOTOR_B, MOTOR_AB):
+            self._pwmb.duty_u16(0)
+            self._bin1.value(1)
+            self._bin2.value(1)
+            self._speed_b = 0.0
+
+    brake = short_brake
+
+    def stop(self, motor=MOTOR_AB, brake_for_ms=0):
+        """Stop motor(s). If brake_for_ms > 0, actively short-brake first then coast."""
+        self._validate_motor(motor)
+        if brake_for_ms > 0:
+            self.short_brake(motor)
+            time.sleep_ms(brake_for_ms)
+        self.coast(motor)
+
+    def set_speed(self, motor, speed):
+        """Set motor speed in [-100, +100].
+
+        Positive speed drives CW (forward), negative drives CCW (reverse),
+        and 0 coasts the motor to a stop. Per-channel invert flags are applied.
+        """
+        self._validate_motor(motor)
+
+        if speed > MAX_SPEED:
+            speed = MAX_SPEED
+        elif speed < -MAX_SPEED:
+            speed = -MAX_SPEED
+
+        if speed == 0:
+            self.coast(motor)
+            return
+
+        self.wake()
+        if motor in (MOTOR_A, MOTOR_AB):
+            applied_a = float(-speed if self._invert_a else speed)
+            self._apply_channel(
+                self._ain1,
+                self._ain2,
+                self._pwma,
+                applied_a,
+                self._speed_a,
+            )
+            self._speed_a = applied_a
+        if motor in (MOTOR_B, MOTOR_AB):
+            applied_b = float(-speed if self._invert_b else speed)
+            self._apply_channel(
+                self._bin1,
+                self._bin2,
+                self._pwmb,
+                applied_b,
+                self._speed_b,
+            )
+            self._speed_b = applied_b
+
+    def move(self, motor, speed, direction=DIR_CW):
+        """Drive motor at speed [0..100] and direction (DIR_CW or DIR_CCW).
+
+        Negative speed reverses the requested direction.
+        """
+        if direction not in (DIR_CW, DIR_CCW):
+            raise ValueError("direction must be DIR_CW or DIR_CCW")
+        signed = speed if direction == DIR_CW else -speed
+        self.set_speed(motor, signed)
+
+    def deinit(self):
+        """Put driver in standby and release PWM peripherals."""
+        self.standby()
+        self._pwma.deinit()
+        self._pwmb.deinit()
+
+    @staticmethod
+    def _validate_motor(motor):
+        if motor not in (MOTOR_A, MOTOR_B, MOTOR_AB):
+            raise ValueError("motor must be MOTOR_A, MOTOR_B, or MOTOR_AB")
+
+    @staticmethod
+    def _apply_channel(in1, in2, pwm, signed_speed, prev_speed):
+        # Always drop PWM to 0 before updating direction pins whenever reversing
+        # or starting from rest so the H-bridge never sees a transient glitch.
+        changing_dir = (prev_speed == 0) or ((signed_speed > 0) != (prev_speed > 0))
+        if changing_dir:
+            pwm.duty_u16(0)
+
+        if signed_speed > 0:
+            # CW: IN1=H, IN2=L
+            in2.value(0)
+            in1.value(1)
+        else:
+            # CCW: IN1=L, IN2=H
+            in1.value(0)
+            in2.value(1)
+
+        pwm.duty_u16(_percent_to_u16(abs(signed_speed)))
+
+
+class DifferentialDrive:
+    """High-level differential-drive controller over a DualMotorDriver.
+
+    Handles left/right wheel mapping, optional deadband compensation, trim,
+    and arcade (throttle + turn) mixing.
     """
 
     def __init__(
         self,
-        stby_pin=pyb.Pin.board.X17,
-        ain1_pin=pyb.Pin.board.Y6,
-        ain2_pin=pyb.Pin.board.Y5,
-        pwma_pin=pyb.Pin.board.Y7,
-        bin1_pin=pyb.Pin.board.X11,
-        bin2_pin=pyb.Pin.board.X12,
-        pwmb_pin=pyb.Pin.board.Y8,
+        driver,
+        left_motor=MOTOR_A,
+        right_motor=MOTOR_B,
+        min_duty=0,
+        left_trim=1.0,
+        right_trim=1.0,
     ):
-        self._stby = stby_pin  # standby
+        self.driver = driver
+        self.left_motor = left_motor
+        self.right_motor = right_motor
+        self.min_duty = min_duty
+        self.left_trim = left_trim
+        self.right_trim = right_trim
 
-        # Motor A
-        self._ain1 = ain1_pin
-        self._ain2 = ain2_pin
-        self._pwma = pwma_pin
+    def _scale(self, command, trim):
+        if command == 0:
+            return 0.0
+        sign = 1.0 if command > 0 else -1.0
+        mag = min(abs(command), MAX_SPEED) * trim
+        if mag <= 0:
+            return 0.0
+        if self.min_duty > 0:
+            mag = self.min_duty + (mag / MAX_SPEED) * (MAX_SPEED - self.min_duty)
+        if mag > MAX_SPEED:
+            mag = MAX_SPEED
+        return sign * mag
 
-        # Motor B
-        self._bin1 = bin1_pin
-        self._bin2 = bin2_pin
-        self._pwmb = pwmb_pin
+    def drive(self, left, right):
+        """Set left and right wheel speeds independently in [-100, +100]."""
+        self.driver.set_speed(self.left_motor, self._scale(left, self.left_trim))
+        self.driver.set_speed(self.right_motor, self._scale(right, self.right_trim))
 
-        self._stby.init(pyb.Pin.OUT_PP)
-        self._stby.low()
+    def arcade(self, throttle, turn):
+        """Mix throttle [-100..+100] and turn [-100..+100] (+turn turns right)."""
+        left = throttle + turn
+        right = throttle - turn
+        peak = max(abs(left), abs(right))
+        if peak > MAX_SPEED:
+            scale = MAX_SPEED / peak
+            left *= scale
+            right *= scale
+        self.drive(left, right)
 
-        self._ain1.init(pyb.Pin.OUT_PP)
-        self._ain2.init(pyb.Pin.OUT_PP)
+    def coast(self):
+        self.driver.coast(MOTOR_AB)
 
-        self._bin1.init(pyb.Pin.OUT_PP)
-        self._bin2.init(pyb.Pin.OUT_PP)
+    def brake(self):
+        self.driver.short_brake(MOTOR_AB)
 
-        timer = pyb.Timer(12, freq=1000)
-        self._pwma_ch = timer.channel(1, pyb.Timer.PWM, pin=self._pwma, pulse_width_percent=0)
-        self._pwmb_ch = timer.channel(2, pyb.Timer.PWM, pin=self._pwmb, pulse_width_percent=0)
-
-    def demo(self):
-        self.move(MOTOR_A, MAX_SPEED, DIR_CCW)
-        self.move(MOTOR_B, MAX_SPEED, DIR_CW)
-        time.sleep_ms(500)
-
-        self.move(MOTOR_A, MAX_SPEED, DIR_CW)
-        self.move(MOTOR_B, MAX_SPEED, DIR_CCW)
-        time.sleep_ms(500)
-
-        self.move(MOTOR_A, MAX_SPEED, DIR_CCW)
-        self.move(MOTOR_B, MAX_SPEED, DIR_CCW)
-        time.sleep_ms(2000)
-
-        self.move(MOTOR_A, 100, DIR_CCW)
-        self.move(MOTOR_B, 65, DIR_CCW)
-        time.sleep_ms(2000)
-
-        self.move(MOTOR_A, 65, DIR_CCW)
-        self.move(MOTOR_B, 100, DIR_CCW)
-        time.sleep_ms(2000)
-
-        self.stop(MOTOR_AB)
-        self.standby()
-
-    # | Input                         | Output
-    # | IN1     IN2     PWM     STBY  | OUT1    OUT2         Mode
-    # |-------------------------------|---------------------------------
-    # | H       H       H/L     H     | L       L            Short brake
-    # | L       H       L       H     | L       L            Short brake
-    # | H       L       L       H     | L       L            Short brake
-    # | L       H       H       H     | L       H            CCW
-    # | H       L       H       H     | H       L            CW
-    # | L       L       H       H     | OFF (High impedance) Stop
-    # | H/L     H/L     H/L     L     | OFF (High impedance) Standby
-
-    def start_up(self):
-        self._stby.high()  # disable standby
-
-    def short_brake(self, motor):
-        self._stby.high()
-        if motor in (MOTOR_A, MOTOR_AB):
-            self._ain1.high()
-            self._ain2.high()
-            self._pwma_ch.pulse_width_percent(LOW)
-        if motor in (MOTOR_B, MOTOR_AB):
-            self._bin1.high()
-            self._bin2.high()
-            self._pwmb_ch.pulse_width_percent(LOW)
-
-    def stop(self, motor, brake_for=50):
-        self.short_brake(motor)
-        time.sleep_ms(brake_for)
-        if motor in (MOTOR_A, MOTOR_AB):
-            self._ain1.low()
-            self._ain2.low()
-            self._pwma_ch.pulse_width_percent(100)
-        if motor in (MOTOR_B, MOTOR_AB):
-            self._bin1.low()
-            self._bin2.low()
-            self._pwmb_ch.pulse_width_percent(100)
+    def stop(self, brake_for_ms=0):
+        self.driver.stop(MOTOR_AB, brake_for_ms=brake_for_ms)
 
     def standby(self):
-        self._stby.low()  # enable standby
-
-    def move(self, motor, speed, direction=DIR_CW):
-        """
-        Move specific motor at speed and direction (defaults to clockwise).
-        :param motor: 0 for A, 1 for B, 2 for both A and B
-        :param speed: 0 is off, and 100 is full speed (negative speed reverses direction)
-        :param direction: 0 clockwise, 1 counter-clockwise
-        """
-        self.start_up()
-
-        # Negative speed reverses direction
-        if speed < 0:
-            direction = int(not direction)
-            speed = abs(speed)
-
-        if speed == 0:
-            self.stop(motor)
-            return
-
-        if speed > MAX_SPEED:
-            speed = MAX_SPEED
-
-        if motor in (MOTOR_A, MOTOR_AB):
-            self._ain1.value(direction)
-            self._ain2.value(int(not direction))
-            self._pwma_ch.pulse_width_percent(speed)
-        if motor in (MOTOR_B, MOTOR_AB):
-            self._bin1.value(direction)
-            self._bin2.value(int(not direction))
-            self._pwmb_ch.pulse_width_percent(speed)
+        self.driver.standby()

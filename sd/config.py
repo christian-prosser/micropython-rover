@@ -1,0 +1,60 @@
+"""Central hardware configuration and calibration constants for the rover.
+
+All pin assignments match `diagrams/MicroPython Rover wiring diagram_bb.png`.
+Items marked TODO should be verified/calibrated during physical bring-up
+(see HARDWARE_TODO.md).
+"""
+
+from micropython import const
+
+# --- TB6612FNG Dual Motor Driver ---
+MOTOR_STBY = "X17"
+MOTOR_A_IN1 = "Y6"
+MOTOR_A_IN2 = "Y5"
+MOTOR_A_PWM = "Y7"  # TIM12 CH1
+MOTOR_B_IN1 = "X11"
+MOTOR_B_IN2 = "X12"
+MOTOR_B_PWM = "Y8"  # TIM12 CH2
+
+MOTOR_PWM_FREQ = const(20_000)  # 20 kHz (above audible range; TB6612FNG supports up to 100 kHz)
+
+# TODO(hardware): Verify wheel sides, forward polarity, deadband, and straight-line trim.
+LEFT_MOTOR = const(0)  # MOTOR_A
+RIGHT_MOTOR = const(1)  # MOTOR_B
+MOTOR_A_INVERT = False
+MOTOR_B_INVERT = False
+MOTOR_MIN_DUTY = const(0)  # e.g. 25..35 once measured under battery load
+MOTOR_LEFT_TRIM = 1.0
+MOTOR_RIGHT_TRIM = 1.0
+
+# --- I2C Buses ---
+# Bus 1 ('X'): SCL=X9, SDA=X10 -> BMP180 (0x77)
+I2C_BMP180_BUS = const(1)
+# Bus 2 ('Y'): SCL=Y9, SDA=Y10 -> MPU-9150 (0x68) + AK8975 Mag (0x0C)
+I2C_IMU_BUS = const(2)
+I2C_FREQ = const(400_000)
+
+# --- SRF04 / HC-SR04 Ultrasonic ---
+# Y4 (PB9) is 5V-tolerant on STM32F405; never move ECHO to X5/X6 without a resistor.
+ULTRASONIC_TRIG = "Y3"
+ULTRASONIC_ECHO = "Y4"
+ULTRASONIC_TIMEOUT_US = const(30_000)  # ~5 m max range
+ULTRASONIC_COOLDOWN_MS = const(60)  # minimum acoustic echo settling time
+
+# --- Pan/Tilt Servos (Pyboard servo headers X1, X2) ---
+# TODO(hardware): Verify which header is pan vs tilt and measure safe mechanical stops.
+SERVO_PAN_ID = const(1)  # X1
+SERVO_PAN_MIN = const(-60)
+SERVO_PAN_MAX = const(60)
+SERVO_PAN_CENTER = const(0)
+
+SERVO_TILT_ID = const(2)  # X2
+SERVO_TILT_MIN = const(-30)
+SERVO_TILT_MAX = const(45)
+SERVO_TILT_CENTER = const(0)
+
+# --- HC-05 Bluetooth UART ---
+# UART 2: TX=X3 (to HC-05 RXD), RX=X4 (to HC-05 TXD)
+# TODO(hardware): Verify HC-05 VCC voltage (3V3 vs VIN) and configured baud rate.
+BT_UART_ID = const(2)
+BT_BAUDRATE = const(9600)

@@ -3,7 +3,7 @@ import time
 import micropython
 import pyb
 
-from lib.motor_driver import DualMotorDriver
+from lib.motor_driver import MOTOR_A, MOTOR_AB, MOTOR_B, DualMotorDriver
 
 leds = [pyb.LED(i) for i in range(1, 5)]
 driver = DualMotorDriver()
@@ -11,7 +11,27 @@ _demo_running = False
 
 
 def demo_motor():
-    driver.demo()
+    driver.set_speed(MOTOR_A, -100)
+    driver.set_speed(MOTOR_B, 100)
+    time.sleep_ms(500)
+
+    driver.set_speed(MOTOR_A, 100)
+    driver.set_speed(MOTOR_B, -100)
+    time.sleep_ms(500)
+
+    driver.set_speed(MOTOR_AB, -100)
+    time.sleep_ms(2000)
+
+    driver.set_speed(MOTOR_A, -100)
+    driver.set_speed(MOTOR_B, -65)
+    time.sleep_ms(2000)
+
+    driver.set_speed(MOTOR_A, -65)
+    driver.set_speed(MOTOR_B, -100)
+    time.sleep_ms(2000)
+
+    driver.stop(MOTOR_AB, brake_for_ms=50)
+    driver.standby()
 
 
 def all_leds_off():
