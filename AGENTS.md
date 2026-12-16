@@ -28,6 +28,7 @@ Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `sd/lib/moto
 
 ## Repository Layout
 
+- `HARDWARE_TODO.md` — Open hardware questions, wiring safety checks, and bring-up calibration checklist.
 - `flash/boot.py` — Runs on boot from internal flash (`/flash`). Configures `sys.path` and USB mode.
 - `sd/main.py` — Entry point run automatically after `boot.py`.
 - `sd/rover.py` — Top-level rover logic and demos.
