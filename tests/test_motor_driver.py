@@ -58,7 +58,9 @@ class TestDualMotorDriver(unittest.TestCase):
         log = self.ctx["event_log"]
         # First PWM event on Y7 must drop duty to 0 BEFORE pin Y6/Y5 change
         pwm_zero_idx = log.index(("pwm", "Y7", 0))
-        pin_change_indices = [i for i, e in enumerate(log) if e[0] == "pin" and e[1] in ("Y6", "Y5")]
+        pin_change_indices = [
+            i for i, e in enumerate(log) if e[0] == "pin" and e[1] in ("Y6", "Y5")
+        ]
         self.assertTrue(pin_change_indices)
         self.assertLess(pwm_zero_idx, min(pin_change_indices))
 

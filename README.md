@@ -72,8 +72,9 @@ uv run mpremote fs cp -r sd/. :/sd/
 # Install MicroPython packages from micropython-lib
 uv run mpremote mip install <package>
 
-# Lint and static typecheck
-uv run ruff check flash sd
+# Run host-side unit tests, lint, and static typecheck
+uv run python -m unittest discover -s tests -v
+uv run ruff check flash sd tests
 uv run pyright
 ```
 

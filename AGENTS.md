@@ -30,9 +30,12 @@ Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `sd/lib/moto
 
 - `HARDWARE_TODO.md` — Open hardware questions, wiring safety checks, and bring-up calibration checklist.
 - `flash/boot.py` — Runs on boot from internal flash (`/flash`). Configures `sys.path` and USB mode.
+- `sd/config.py` — Single source of truth for pin assignments, I2C buses, motor calibration, servo limits, and UART settings.
 - `sd/main.py` — Entry point run automatically after `boot.py`.
-- `sd/rover.py` — Top-level rover logic and demos.
-- `sd/lib/` — Hardware drivers (`motor_driver.py`, `bmp180.py`, `mpu9150.py`, `ultrasonic.py`).
+- `sd/rover.py` — Top-level `Rover` controller (lazy-initialized; no hardware side effects on import).
+- `sd/shakedown.py` — Interactive per-component REPL diagnostics (`scan_i2c`, `test_motors`, `test_ultrasonic`, `test_bmp180`, `test_mpu9150`, `test_servos`, `test_bluetooth`).
+- `sd/lib/` — Hardware drivers (`motor_driver.py`, `bmp180.py`, `mpu9150.py`, `ultrasonic.py`, `servo.py`, `bluetooth.py`).
+- `tests/` — Host-side CPython `unittest` suite using lightweight MicroPython fakes (`tests/fakes.py`).
 - `diagrams/` — Fritzing source (`.fzz`) and rendered breadboard wiring diagram (`.png`).
 - `ref/` — Historical reference scripts and C snippets (excluded from linting/typechecking).
 - `typings/` — Gitignored MicroPython v1.29.0 STM32 PYBv1.1 stubs (`micropython-stm32-pybv11-stubs` + `micropython-stdlib-stubs`).
@@ -72,8 +75,9 @@ uv sync
 # Install/update MicroPython v1.29.0 PYBv1.1 type stubs into typings/
 uv pip install -U micropython-stm32-pybv11-stubs --target typings
 
-# Lint and static typecheck device code
-uv run ruff check flash sd
+# Run host-side unit tests, lint, and static typecheck
+uv run python -m unittest discover -s tests -v
+uv run ruff check flash sd tests
 uv run pyright
 
 # Live-run local sd/ on the Pyboard over USB serial (no file copying!)
