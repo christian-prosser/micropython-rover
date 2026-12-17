@@ -15,7 +15,7 @@ import pyb
 import config
 from lib.bluetooth import BluetoothLink
 from lib.bmp180 import BMP180
-from lib.motor_driver import MOTOR_A, MOTOR_AB, MOTOR_B, DualMotorDriver
+from lib.motor_driver import TB6612FNG
 from lib.mpu9150 import MPU9150
 from lib.servo import PanTilt, SafeServo
 from lib.ultrasonic import Ultrasonic
@@ -63,37 +63,38 @@ def test_leds(cycles=3, delay_ms=60):
             led.off()
 
 
-def test_motors(speed=50, duration_ms=1000):
-    """Exercise Motor A, Motor B, and both together. Lift wheels off desk first!"""
-    print("Motor shakedown at {}% duty (lift rover wheels off surface!)".format(speed))
-    driver = DualMotorDriver(
-        stby_pin=config.MOTOR_STBY,
-        ain1_pin=config.MOTOR_A_IN1,
-        ain2_pin=config.MOTOR_A_IN2,
-        pwma_pin=config.MOTOR_A_PWM,
-        bin1_pin=config.MOTOR_B_IN1,
-        bin2_pin=config.MOTOR_B_IN2,
-        pwmb_pin=config.MOTOR_B_PWM,
+def test_motors(speed=0.5, duration_ms=1000):
+    """Exercise Motor A, Motor B, and both together. Lift wheels off desk first!
+
+    `speed` is normalized in (0.0, 1.0].
+    """
+    print("Motor shakedown at {:.0f}% duty (lift rover wheels off surface!)".format(speed * 100))
+    with TB6612FNG(
+        stby=config.MOTOR_STBY,
+        a=config.MOTOR_A_PINS,
+        b=config.MOTOR_B_PINS,
         pwm_freq=config.MOTOR_PWM_FREQ,
         invert_a=config.MOTOR_A_INVERT,
         invert_b=config.MOTOR_B_INVERT,
-    )
-    try:
-        for label, motor, spd in (
-            ("Motor A CW (+)", MOTOR_A, speed),
-            ("Motor A CCW (-)", MOTOR_A, -speed),
-            ("Motor B CW (+)", MOTOR_B, speed),
-            ("Motor B CCW (-)", MOTOR_B, -speed),
-            ("Both CW (+)", MOTOR_AB, speed),
+    ) as driver:
+        for label, channels, spd in (
+            ("Motor A CW (+)", (driver.motor_a,), speed),
+            ("Motor A CCW (-)", (driver.motor_a,), -speed),
+            ("Motor B CW (+)", (driver.motor_b,), speed),
+            ("Motor B CCW (-)", (driver.motor_b,), -speed),
+            ("Both CW (+)", (driver.motor_a, driver.motor_b), speed),
         ):
             print("  Running:", label)
-            driver.set_speed(motor, spd)
+            for ch in channels:
+                ch.set_speed(spd)
             time.sleep_ms(duration_ms)
-            driver.stop(motor, brake_for_ms=50)
+            for ch in channels:
+                ch.brake()
+            time.sleep_ms(50)
+            for ch in channels:
+                ch.coast()
             time.sleep_ms(300)
-    finally:
-        driver.standby()
-        print("Motors in standby.")
+    print("Motors in standby.")
 
 
 def test_ultrasonic(count=10, samples=3):

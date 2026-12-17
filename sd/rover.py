@@ -10,7 +10,7 @@ import micropython
 import pyb
 
 import config
-from lib.motor_driver import DifferentialDrive, DualMotorDriver
+from lib.motor_driver import TB6612FNG, DifferentialDrive
 
 
 class Rover:
@@ -18,25 +18,26 @@ class Rover:
 
     def __init__(self):
         self.leds = [pyb.LED(i) for i in range(1, 5)]
-        self.motors = DualMotorDriver(
-            stby_pin=config.MOTOR_STBY,
-            ain1_pin=config.MOTOR_A_IN1,
-            ain2_pin=config.MOTOR_A_IN2,
-            pwma_pin=config.MOTOR_A_PWM,
-            bin1_pin=config.MOTOR_B_IN1,
-            bin2_pin=config.MOTOR_B_IN2,
-            pwmb_pin=config.MOTOR_B_PWM,
+        self.motors = TB6612FNG(
+            stby=config.MOTOR_STBY,
+            a=config.MOTOR_A_PINS,
+            b=config.MOTOR_B_PINS,
             pwm_freq=config.MOTOR_PWM_FREQ,
             invert_a=config.MOTOR_A_INVERT,
             invert_b=config.MOTOR_B_INVERT,
         )
+        left, right = (
+            (self.motors.motor_b, self.motors.motor_a)
+            if config.MOTOR_SWAP_SIDES
+            else (self.motors.motor_a, self.motors.motor_b)
+        )
         self.drive = DifferentialDrive(
-            self.motors,
-            left_motor=config.LEFT_MOTOR,
-            right_motor=config.RIGHT_MOTOR,
+            left=left,
+            right=right,
             min_duty=config.MOTOR_MIN_DUTY,
             left_trim=config.MOTOR_LEFT_TRIM,
             right_trim=config.MOTOR_RIGHT_TRIM,
+            standby_fn=self.motors.standby,
         )
         self._demo_running = False
 
@@ -59,20 +60,19 @@ class Rover:
             self.all_leds_off()
 
     def demo_motor(self):
-        try:
-            self.drive.arcade(0, 60)
+        with self.drive:
+            self.drive.arcade(0.0, 0.6)
             time.sleep_ms(500)
-            self.drive.arcade(0, -60)
+            self.drive.arcade(0.0, -0.6)
             time.sleep_ms(500)
-            self.drive.arcade(60, 0)
+            self.drive.arcade(0.6, 0.0)
             time.sleep_ms(1000)
-            self.drive.arcade(60, 25)
+            self.drive.arcade(0.6, 0.25)
             time.sleep_ms(1000)
-            self.drive.arcade(60, -25)
+            self.drive.arcade(0.6, -0.25)
             time.sleep_ms(1000)
-            self.drive.stop(brake_for_ms=50)
-        finally:
-            self.drive.standby()
+            self.drive.brake()
+            time.sleep_ms(50)
 
     def demo(self):
         if self._demo_running:

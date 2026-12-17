@@ -15,48 +15,57 @@ if SD_DIR not in sys.path:
     sys.path.insert(0, SD_DIR)
 
 
-class TestDualMotorDriver(unittest.TestCase):
+class TestTB6612FNG(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
         sys.modules.pop("lib.motor_driver", None)
         self.md = importlib.import_module("lib.motor_driver")
-        self.driver = self.md.DualMotorDriver()
+        self.driver = self.md.TB6612FNG(
+            stby="X17",
+            a=("Y6", "Y5", "Y7"),
+            b=("X11", "X12", "Y8"),
+        )
         self.ctx["event_log"].clear()
 
     def test_init_starts_in_standby_zero_duty(self):
-        self.assertEqual(self.driver._stby.value(), 0)
-        self.assertEqual(self.driver._pwma.duty_u16(), 0)
-        self.assertEqual(self.driver._pwmb.duty_u16(), 0)
-        self.assertEqual(self.driver._pwma.freq(), 20_000)
+        self.assertTrue(self.driver.is_standby)
+        self.assertEqual(self.driver.motor_a.speed, 0.0)
+        self.assertEqual(self.driver.motor_b.speed, 0.0)
+        self.assertEqual(self.driver.motor_a._pwm.duty_u16(), 0)
+        self.assertEqual(self.driver.motor_b._pwm.duty_u16(), 0)
+        self.assertEqual(self.driver.motor_a._pwm.freq(), 20_000)
 
-    def test_cw_and_ccw_match_tb6612fng_truth_table(self):
-        # CW: IN1=H, IN2=L
-        self.driver.move(self.md.MOTOR_A, 50, self.md.DIR_CW)
-        self.assertEqual(self.driver._stby.value(), 1)
-        self.assertEqual(self.driver._ain1.value(), 1)
-        self.assertEqual(self.driver._ain2.value(), 0)
-        self.assertAlmostEqual(self.driver._pwma.duty_u16(), 65535 // 2, delta=1)
+    def test_positive_and_negative_speed_match_tb6612fng_truth_table(self):
+        # Positive -> CW: IN1=H, IN2=L
+        self.driver.motor_a.set_speed(0.5)
+        self.assertFalse(self.driver.is_standby)
+        self.assertEqual(self.driver.motor_a._in1.value(), 1)
+        self.assertEqual(self.driver.motor_a._in2.value(), 0)
+        self.assertAlmostEqual(self.driver.motor_a._pwm.duty_u16(), 65535 // 2, delta=1)
+        self.assertAlmostEqual(self.driver.motor_a.speed, 0.5)
 
-        # CCW: IN1=L, IN2=H
-        self.driver.move(self.md.MOTOR_A, 100, self.md.DIR_CCW)
-        self.assertEqual(self.driver._ain1.value(), 0)
-        self.assertEqual(self.driver._ain2.value(), 1)
-        self.assertEqual(self.driver._pwma.duty_u16(), 65535)
+        # Negative -> CCW: IN1=L, IN2=H
+        self.driver.motor_a.set_speed(-1.0)
+        self.assertEqual(self.driver.motor_a._in1.value(), 0)
+        self.assertEqual(self.driver.motor_a._in2.value(), 1)
+        self.assertEqual(self.driver.motor_a._pwm.duty_u16(), 65535)
+        self.assertAlmostEqual(self.driver.motor_a.speed, -1.0)
 
-    def test_negative_speed_reverses_direction(self):
-        self.driver.move(self.md.MOTOR_B, -50, self.md.DIR_CW)
-        # Reversed CW -> CCW: IN1=L, IN2=H
-        self.assertEqual(self.driver._bin1.value(), 0)
-        self.assertEqual(self.driver._bin2.value(), 1)
-        self.assertAlmostEqual(self.driver._pwmb.duty_u16(), 65535 // 2, delta=1)
+    def test_speed_is_clamped_to_unit_range(self):
+        self.driver.motor_b.set_speed(2.5)
+        self.assertEqual(self.driver.motor_b.speed, 1.0)
+        self.assertEqual(self.driver.motor_b._pwm.duty_u16(), 65535)
+
+        self.driver.motor_b.set_speed(-3.0)
+        self.assertEqual(self.driver.motor_b.speed, -1.0)
+        self.assertEqual(self.driver.motor_b._pwm.duty_u16(), 65535)
 
     def test_direction_reversal_drops_pwm_before_toggling_pins(self):
-        self.driver.set_speed(self.md.MOTOR_A, 80)
+        self.driver.motor_a.set_speed(0.8)
         self.ctx["event_log"].clear()
 
-        self.driver.set_speed(self.md.MOTOR_A, -60)
+        self.driver.motor_a.set_speed(-0.6)
         log = self.ctx["event_log"]
-        # First PWM event on Y7 must drop duty to 0 BEFORE pin Y6/Y5 change
         pwm_zero_idx = log.index(("pwm", "Y7", 0))
         pin_change_indices = [
             i for i, e in enumerate(log) if e[0] == "pin" and e[1] in ("Y6", "Y5")
@@ -64,37 +73,47 @@ class TestDualMotorDriver(unittest.TestCase):
         self.assertTrue(pin_change_indices)
         self.assertLess(pwm_zero_idx, min(pin_change_indices))
 
-    def test_stop_and_coast_leave_zero_duty_no_power_glitch(self):
-        self.driver.set_speed(self.md.MOTOR_A, 100)
-        self.driver.stop(self.md.MOTOR_A, brake_for_ms=25)
-
-        self.assertEqual(self.ctx["clock"].sleeps_ms, [25])
-        self.assertEqual(self.driver._pwma.duty_u16(), 0)
-        self.assertEqual(self.driver._ain1.value(), 0)
-        self.assertEqual(self.driver._ain2.value(), 0)
-
-    def test_non_blocking_stop_default(self):
-        self.driver.set_speed(self.md.MOTOR_AB, 75)
-        self.driver.stop(self.md.MOTOR_AB)
+    def test_coast_and_brake_are_non_blocking_with_zero_duty(self):
+        self.driver.motor_a.set_speed(0.9)
+        self.driver.motor_a.brake()
         self.assertEqual(self.ctx["clock"].sleeps_ms, [])
-        self.assertEqual(self.driver._pwma.duty_u16(), 0)
-        self.assertEqual(self.driver._pwmb.duty_u16(), 0)
+        self.assertEqual(self.driver.motor_a._in1.value(), 1)
+        self.assertEqual(self.driver.motor_a._in2.value(), 1)
+        self.assertEqual(self.driver.motor_a._pwm.duty_u16(), 0)
+        self.assertEqual(self.driver.motor_a.speed, 0.0)
 
-    def test_invert_channel_does_not_glitch_on_same_direction_updates(self):
-        inv = self.md.DualMotorDriver(invert_a=True)
-        inv.set_speed(self.md.MOTOR_A, 40)
-        # Inverted +40 -> CCW (IN1=0, IN2=1)
-        self.assertEqual(inv._ain1.value(), 0)
-        self.assertEqual(inv._ain2.value(), 1)
+        self.driver.motor_a.coast()
+        self.assertEqual(self.driver.motor_a._in1.value(), 0)
+        self.assertEqual(self.driver.motor_a._in2.value(), 0)
+        self.assertEqual(self.driver.motor_a._pwm.duty_u16(), 0)
+
+    def test_invert_channel_preserves_logical_speed_without_spurious_zero(self):
+        inv = self.md.TB6612FNG(
+            stby="X17",
+            a=("Y6", "Y5", "Y7"),
+            b=("X11", "X12", "Y8"),
+            invert_a=True,
+        )
+        inv.motor_a.set_speed(0.4)
+        self.assertEqual(inv.motor_a.speed, 0.4)
+        # Inverted +0.4 -> electrical CCW (IN1=0, IN2=1)
+        self.assertEqual(inv.motor_a._in1.value(), 0)
+        self.assertEqual(inv.motor_a._in2.value(), 1)
 
         self.ctx["event_log"].clear()
-        inv.set_speed(self.md.MOTOR_A, 60)
-        # Should NOT drop PWM to 0 when staying in the same direction
+        inv.motor_a.set_speed(0.7)
+        self.assertEqual(inv.motor_a.speed, 0.7)
         self.assertNotIn(("pwm", "Y7", 0), self.ctx["event_log"])
 
-    def test_invalid_motor_raises(self):
-        with self.assertRaises(ValueError):
-            self.driver.set_speed(99, 50)
+    def test_context_manager_enters_standby_on_exception(self):
+        with self.assertRaises(RuntimeError):
+            with self.driver:
+                self.driver.motor_a.set_speed(0.5)
+                self.assertFalse(self.driver.is_standby)
+                raise RuntimeError("boom")
+        self.assertTrue(self.driver.is_standby)
+        self.assertEqual(self.driver.motor_a.speed, 0.0)
+        self.assertEqual(self.driver.motor_a._pwm.duty_u16(), 0)
 
 
 class TestDifferentialDrive(unittest.TestCase):
@@ -102,22 +121,46 @@ class TestDifferentialDrive(unittest.TestCase):
         self.ctx = install_fakes()
         sys.modules.pop("lib.motor_driver", None)
         self.md = importlib.import_module("lib.motor_driver")
-        self.driver = self.md.DualMotorDriver()
-        self.chassis = self.md.DifferentialDrive(self.driver, min_duty=30)
+        self.driver = self.md.TB6612FNG(
+            stby="X17",
+            a=("Y6", "Y5", "Y7"),
+            b=("X11", "X12", "Y8"),
+        )
+        self.chassis = self.md.DifferentialDrive(
+            left=self.driver.motor_a,
+            right=self.driver.motor_b,
+            min_duty=0.3,
+            standby_fn=self.driver.standby,
+        )
 
-    def test_arcade_normalizes_when_exceeding_max(self):
-        # throttle=100, turn=50 -> raw (150, 50) -> normalized (100, 33.33)
-        self.chassis.arcade(100, 50)
-        # Left motor at 100 -> scaled to 100%
-        self.assertEqual(self.driver._pwma.duty_u16(), 65535)
-        # Right motor at 33.33 -> deadband scaled: 30 + (33.33/100)*70 = 53.33%
-        expected_right = int(53.3333 * 65535 / 100)
-        self.assertAlmostEqual(self.driver._pwmb.duty_u16(), expected_right, delta=5)
+    def test_arcade_normalizes_when_exceeding_unit_magnitude(self):
+        # throttle=1.0, turn=0.5 -> raw (1.5, 0.5) -> normalized (1.0, 1/3)
+        self.chassis.arcade(1.0, 0.5)
+        self.assertEqual(self.driver.motor_a._pwm.duty_u16(), 65535)
+        # Right motor at 1/3 -> deadband scaled: 0.3 + (1/3)*0.7 = 0.5333...
+        expected_right = int((0.3 + (1.0 / 3.0) * 0.7) * 65535)
+        self.assertAlmostEqual(self.driver.motor_b._pwm.duty_u16(), expected_right, delta=5)
+        left_s, right_s = self.chassis.speeds
+        self.assertAlmostEqual(left_s, 1.0)
+        self.assertAlmostEqual(right_s, 0.3 + (1.0 / 3.0) * 0.7, places=4)
 
     def test_zero_command_stays_stopped_despite_min_duty(self):
-        self.chassis.drive(0, 0)
-        self.assertEqual(self.driver._pwma.duty_u16(), 0)
-        self.assertEqual(self.driver._pwmb.duty_u16(), 0)
+        self.chassis.drive(0.0, 0.0)
+        self.assertEqual(self.chassis.speeds, (0.0, 0.0))
+        self.assertEqual(self.driver.motor_a._pwm.duty_u16(), 0)
+        self.assertEqual(self.driver.motor_b._pwm.duty_u16(), 0)
+
+    def test_invalid_calibration_raises(self):
+        with self.assertRaises(ValueError):
+            self.md.DifferentialDrive(self.driver.motor_a, self.driver.motor_b, min_duty=1.0)
+        with self.assertRaises(ValueError):
+            self.md.DifferentialDrive(self.driver.motor_a, self.driver.motor_b, left_trim=0.0)
+
+    def test_context_manager_calls_standby(self):
+        with self.chassis:
+            self.chassis.drive(0.5, 0.5)
+            self.assertFalse(self.driver.is_standby)
+        self.assertTrue(self.driver.is_standby)
 
 
 if __name__ == "__main__":

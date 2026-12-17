@@ -9,21 +9,16 @@ from micropython import const
 
 # --- TB6612FNG Dual Motor Driver ---
 MOTOR_STBY = "X17"
-MOTOR_A_IN1 = "Y6"
-MOTOR_A_IN2 = "Y5"
-MOTOR_A_PWM = "Y7"  # TIM12 CH1
-MOTOR_B_IN1 = "X11"
-MOTOR_B_IN2 = "X12"
-MOTOR_B_PWM = "Y8"  # TIM12 CH2
+MOTOR_A_PINS = ("Y6", "Y5", "Y7")  # (AIN1, AIN2, PWMA / TIM12 CH1)
+MOTOR_B_PINS = ("X11", "X12", "Y8")  # (BIN1, BIN2, PWMB / TIM12 CH2)
 
 MOTOR_PWM_FREQ = const(20_000)  # 20 kHz (above audible range; TB6612FNG supports up to 100 kHz)
 
 # TODO(hardware): Verify wheel sides, forward polarity, deadband, and straight-line trim.
-LEFT_MOTOR = const(0)  # MOTOR_A
-RIGHT_MOTOR = const(1)  # MOTOR_B
+MOTOR_SWAP_SIDES = False  # False: A=left, B=right; True: B=left, A=right
 MOTOR_A_INVERT = False
 MOTOR_B_INVERT = False
-MOTOR_MIN_DUTY = const(0)  # e.g. 25..35 once measured under battery load
+MOTOR_MIN_DUTY = 0.0  # Normalized [0.0..1.0), e.g. 0.25..0.35 once measured under battery load
 MOTOR_LEFT_TRIM = 1.0
 MOTOR_RIGHT_TRIM = 1.0
 

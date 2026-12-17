@@ -43,10 +43,10 @@ Then inside the REPL, `import shakedown` and run each check one at a time, updat
 
 ### Motors (`TB6612FNG` — `sd/lib/motor_driver.py`)
 - [ ] **Verify `machine.PWM` on `Y7` / `Y8` at 20 kHz**: Run `shakedown.test_motors()` with wheels lifted off the desk! Confirm both motors spin smoothly without audible whine.
-- [ ] **Confirm left vs. right mapping**: Is `MOTOR_A` the left wheel or right wheel? Update `LEFT_MOTOR` / `RIGHT_MOTOR` in `sd/config.py`.
-- [ ] **Confirm forward polarity**: With `drive(forward)` (positive speed), do both wheels spin *forward*? Toggle `MOTOR_A_INVERT` / `MOTOR_B_INVERT` in `sd/config.py` as needed.
-- [ ] **Measure motor stall deadband**: Find the lowest PWM % (`0..100`) where each wheel reliably starts turning on the floor under battery power (often ~25–35% on 3.7V LiPo). Record `MOTOR_MIN_DUTY` in `sd/config.py`.
-- [ ] **Check straight-line trim**: Do both wheels run at the same speed at equal duty? If the rover drifts left/right, record trim factors in `sd/config.py`.
+- [ ] **Confirm left vs. right mapping**: Is `motor_a` the left wheel or right wheel? Toggle `MOTOR_SWAP_SIDES` in `sd/config.py` if swapped.
+- [ ] **Confirm forward polarity**: With `drive(0.5, 0.5)` (positive speed), do both wheels spin *forward*? Toggle `MOTOR_A_INVERT` / `MOTOR_B_INVERT` in `sd/config.py` as needed.
+- [ ] **Measure motor stall deadband**: Find the lowest normalized duty (`0.0..1.0`) where each wheel reliably starts turning on the floor under battery power (often `0.25`–`0.35` on 3.7V LiPo). Record `MOTOR_MIN_DUTY` in `sd/config.py`.
+- [ ] **Check straight-line trim**: Do both wheels run at the same speed at equal duty? If the rover drifts left/right, record `MOTOR_LEFT_TRIM` / `MOTOR_RIGHT_TRIM` in `sd/config.py`.
 
 ### I2C Buses (`BMP180` + `MPU-9150`)
 - [ ] **Scan both I2C buses**: Run `shakedown.scan_i2c()`.

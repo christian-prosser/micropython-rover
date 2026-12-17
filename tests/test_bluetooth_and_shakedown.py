@@ -85,7 +85,7 @@ class TestShakedownAndRover(unittest.TestCase):
     def test_rover_init_and_scheduled_usr_switch(self):
         rover_mod = importlib.import_module("rover")
         r = rover_mod.Rover()
-        self.assertEqual(r.motors._stby.value(), 0)
+        self.assertTrue(r.motors.is_standby)
         r._on_usr_switch()
         self.assertEqual(len(self.ctx["scheduled"]), 1)
 
