@@ -1,25 +1,28 @@
 """InvenSense MPU-9150 9-DOF IMU driver (MPU-6050 accel/gyro + AK8975 magnetometer).
 
-Modernized for MicroPython v1.29+:
-- Uses `machine.I2C` and pre-allocated buffers (`readfrom_mem_into`)
-- Defaults to I2C bus 2 ('Y': Y9/Y10) matching the rover wiring diagram
-- Defaults to highest-resolution rover ranges (+/-2g, +/-250 deg/s)
-- Follows AK8975 power-down sequence after Fuse ROM read and adds read timeouts
-- Provides atomic 14-byte `read_imu()` burst for synchronized sensor fusion
+Features:
+- Accepts a pre-constructed `machine.I2C` instance (centralized bus ownership)
+- Pre-allocated buffers (`readfrom_mem_into`) for low-allocation sensor loops
+- Configurable Digital Low-Pass Filter (DLPF, default 3 = ~44 Hz) to reject motor vibration
+- Defaults to high-resolution rover ranges (+/-2g, +/-250 deg/s)
+- Follows AK8975 power-down sequence after Fuse ROM read, adds timeouts, and
+  checks ST2 (HOFL overflow / DERR read error) on every magnetometer read
+- Atomic 14-byte `read_imu()` burst for synchronized accel + temp + gyro fusion
 """
 
 import asyncio
 import struct
 import time
 
-import machine
 from micropython import const
 
-_MPU_ADDRS = (0x68, 0x69)
+_MPU_DEFAULT_ADDR = const(0x68)
 _MAG_ADDR = const(0x0C)
+_EXPECTED_WHO_AM_I = (0x68, 0x71)  # 0x68=MPU-9150/6050, 0x71=MPU-9250
 
 # MPU-9150 registers
 _REG_SMPLRT_DIV = const(0x19)
+_REG_CONFIG = const(0x1A)  # DLPF_CFG bits [2:0]
 _REG_GYRO_CONFIG = const(0x1B)
 _REG_ACCEL_CONFIG = const(0x1C)
 _REG_INT_PIN_CFG = const(0x37)
@@ -32,9 +35,13 @@ _REG_WHO_AM_I = const(0x75)
 
 # AK8975 magnetometer registers
 _MAG_ST1 = const(0x02)
-_MAG_HXL = const(0x03)
+_MAG_HXL = const(0x03)  # 6 data bytes (0x03..0x08) + ST2 at 0x09
 _MAG_CNTL = const(0x0A)
 _MAG_ASAX = const(0x10)
+
+_MAG_ST1_DRDY = const(0x01)
+_MAG_ST2_DERR = const(0x04)
+_MAG_ST2_HOFL = const(0x08)
 
 _MAG_MODE_POWER_DOWN = const(0x00)
 _MAG_MODE_SINGLE = const(0x01)
@@ -50,45 +57,44 @@ class MPU9150:
 
     def __init__(
         self,
-        side_str="Y",
-        no_of_dev=1,
-        i2c=None,
+        i2c,
+        addr=_MPU_DEFAULT_ADDR,
+        mag_addr=_MAG_ADDR,
         accel_range=0,
         gyro_range=0,
+        dlpf=3,
     ):
-        if i2c is not None:
-            self._i2c = i2c
-        else:
-            if side_str == "X":
-                bus = 1
-            elif side_str == "Y":
-                bus = 2
-            else:
-                raise ValueError("side_str must be 'X' or 'Y'")
-            self._i2c = machine.I2C(bus)
-
-        if no_of_dev not in (1, 2):
-            raise ValueError("no_of_dev must be 1 or 2")
-
-        self.mpu_addr = _MPU_ADDRS[no_of_dev - 1]
-        self.mag_addr = _MAG_ADDR
+        self._i2c = i2c
+        self.mpu_addr = addr
+        self.mag_addr = mag_addr
 
         # Pre-allocated buffers for hot-path reads
         self._buf1 = bytearray(1)
         self._buf2 = bytearray(2)
         self._buf6 = bytearray(6)
+        self._buf7 = bytearray(7)  # AK8975 HXL..HZH (6) + ST2 (1)
         self._buf14 = bytearray(14)
 
         self.chip_id = self._read_u8(self.mpu_addr, _REG_WHO_AM_I)
+        if self.chip_id not in _EXPECTED_WHO_AM_I:
+            raise OSError("Unexpected MPU-9150 WHO_AM_I: 0x{:02x}".format(self.chip_id))
+
         self._ar = 0
         self._gr = 0
+        self._dlpf = 0
         self.gyro_bias = (0.0, 0.0, 0.0)
 
         self.wake()
-        self.passthrough(True)
-        self.mag_correction = self._read_mag_corrections()
+        self.dlpf(dlpf)
         self.accel_range(accel_range)
         self.gyro_range(gyro_range)
+        self.passthrough(True)
+        try:
+            self.mag_correction = self._read_mag_corrections()
+        except OSError as exc:
+            raise OSError(
+                "AK8975 magnetometer not responding at 0x{:02x}: {}".format(self.mag_addr, exc)
+            ) from exc
 
     def _read_u8(self, dev_addr, reg):
         self._i2c.readfrom_mem_into(dev_addr, reg, self._buf1)
@@ -106,6 +112,19 @@ class MPU9150:
         """Put the MPU-9150 into low-power sleep mode."""
         self._write_u8(self.mpu_addr, _REG_PWR_MGMT_1, 0x40)
 
+    def dlpf(self, cfg=None):
+        """Get or set Digital Low-Pass Filter mode (0..6).
+
+        0: 260 Hz (8 kHz gyro clock); 1..6: 184/94/44/21/10/5 Hz (1 kHz gyro clock).
+        Mode 3 (~44 Hz) is a good default to suppress rover motor vibration.
+        """
+        if cfg is not None:
+            if cfg not in (0, 1, 2, 3, 4, 5, 6):
+                raise ValueError("dlpf must be in 0..6")
+            self._write_u8(self.mpu_addr, _REG_CONFIG, cfg)
+        self._dlpf = self._read_u8(self.mpu_addr, _REG_CONFIG) & 0x07
+        return self._dlpf
+
     def passthrough(self, mode=None):
         """Enable/disable I2C bypass so the AK8975 magnetometer is accessible on the main bus."""
         if mode is True:
@@ -119,8 +138,8 @@ class MPU9150:
         return bool(self._read_u8(self.mpu_addr, _REG_INT_PIN_CFG) & 0x02)
 
     def sample_rate(self, rate=None):
-        """Get or set gyro sample rate in Hz (base clock 8000 Hz with DLPF off)."""
-        gyro_rate = 8000
+        """Get or set gyro output sample rate in Hz, accounting for active DLPF clock."""
+        gyro_rate = 8000 if self._dlpf in (0, 7) else 1000
         if rate is not None:
             if rate <= 0:
                 raise ValueError("rate must be > 0")
@@ -230,9 +249,16 @@ class MPU9150:
         )
 
     def _unpack_mag_uT(self):
+        # Byte 6 of the 7-byte read (0x03..0x09) is ST2: check for overflow / data error.
+        st2 = self._buf7[6]
+        if st2 & _MAG_ST2_HOFL:
+            raise OSError("AK8975 magnetic sensor overflow (HOFL)")
+        if st2 & _MAG_ST2_DERR:
+            raise OSError("AK8975 magnetometer data read error (DERR)")
+
         # AK8975 axes are rotated relative to MPU-6050 accel/gyro axes:
         # MPU_X = MAG_Y, MPU_Y = MAG_X, MPU_Z = -MAG_Z
-        my_raw, mx_raw, mz_raw = struct.unpack_from("<hhh", self._buf6)
+        my_raw, mx_raw, mz_raw = struct.unpack_from("<hhh", self._buf7)
         cx, cy, cz = self.mag_correction
         return (
             mx_raw * cx * _MAG_UT_PER_LSB,
@@ -243,24 +269,24 @@ class MPU9150:
     def get_mag(self, timeout_ms=50):
         """Trigger a single magnetometer measurement and return `(mx, my, mz)` in uT.
 
-        Raises `OSError` on I2C failure or timeout.
+        Raises `OSError` on I2C failure, timeout, or magnetic overflow (ST2 HOFL).
         """
         self._write_u8(self.mag_addr, _MAG_CNTL, _MAG_MODE_SINGLE)
         deadline = time.ticks_add(time.ticks_ms(), timeout_ms)
-        while not (self._read_u8(self.mag_addr, _MAG_ST1) & 0x01):
+        while not (self._read_u8(self.mag_addr, _MAG_ST1) & _MAG_ST1_DRDY):
             if time.ticks_diff(deadline, time.ticks_ms()) <= 0:
                 raise OSError("AK8975 magnetometer read timed out")
             time.sleep_ms(1)
-        self._i2c.readfrom_mem_into(self.mag_addr, _MAG_HXL, self._buf6)
+        self._i2c.readfrom_mem_into(self.mag_addr, _MAG_HXL, self._buf7)
         return self._unpack_mag_uT()
 
     async def get_mag_async(self, timeout_ms=50):
         """Cooperatively trigger and read `(mx, my, mz)` in uT under `asyncio`."""
         self._write_u8(self.mag_addr, _MAG_CNTL, _MAG_MODE_SINGLE)
         deadline = time.ticks_add(time.ticks_ms(), timeout_ms)
-        while not (self._read_u8(self.mag_addr, _MAG_ST1) & 0x01):
+        while not (self._read_u8(self.mag_addr, _MAG_ST1) & _MAG_ST1_DRDY):
             if time.ticks_diff(deadline, time.ticks_ms()) <= 0:
                 raise OSError("AK8975 magnetometer read timed out")
             await asyncio.sleep_ms(1)
-        self._i2c.readfrom_mem_into(self.mag_addr, _MAG_HXL, self._buf6)
+        self._i2c.readfrom_mem_into(self.mag_addr, _MAG_HXL, self._buf7)
         return self._unpack_mag_uT()

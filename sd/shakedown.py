@@ -116,11 +116,11 @@ def test_ultrasonic(count=10, samples=3):
 def test_bmp180(count=5, delay_ms=500):
     """Read chip ID, temperature, pressure, and estimated altitude from BMP180."""
     i2c = machine.I2C(config.I2C_BMP180_BUS, freq=config.I2C_FREQ)
-    bmp = BMP180(i2c=i2c)
+    bmp = BMP180(i2c)
     print("BMP180 chip_id=0x{:02x}".format(bmp.chip_id))
     for i in range(count):
         temp_c, pressure_pa = bmp.read()
-        alt_m = 44330.0 * (1.0 - (pressure_pa / bmp.baseline) ** (1.0 / 5.255))
+        alt_m = bmp.altitude_from_pressure(pressure_pa)
         print(
             "[{}] temp={:.2f} C  pressure={:.1f} Pa  alt={:.1f} m".format(
                 i + 1, temp_c, pressure_pa, alt_m
@@ -132,7 +132,7 @@ def test_bmp180(count=5, delay_ms=500):
 def test_mpu9150(count=10, delay_ms=250, calibrate=True):
     """Read MPU-9150 accel, gyro, temperature, and AK8975 magnetometer."""
     i2c = machine.I2C(config.I2C_IMU_BUS, freq=config.I2C_FREQ)
-    imu = MPU9150(i2c=i2c)
+    imu = MPU9150(i2c)
     print("MPU-9150 chip_id=0x{:02x}, mag_corr={}".format(imu.chip_id, imu.mag_correction))
     if calibrate:
         print("Keep rover still: calibrating gyro bias...")

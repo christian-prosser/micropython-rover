@@ -1,10 +1,11 @@
-"""Lightweight host-side fakes for MicroPython modules (`machine`, `pyb`, `micropython`, `time`).
+"""Lightweight host-side fakes for MicroPython modules (`machine`, `pyb`, `micropython`, `time`, `asyncio`).
 
-Allows running unit tests for `sd/` drivers under CPython on Windows without hardware.
+Allows running unit tests for device drivers under CPython on Windows without hardware.
 """
 
 from __future__ import annotations
 
+import asyncio as _real_asyncio
 import sys
 import time as _real_time
 import types
@@ -23,6 +24,10 @@ class FakeClock:
         self.sleeps_ms.append(ms)
         self.now_ms += ms
         self.now_us += ms * 1000
+
+    async def sleep_ms_async(self, ms: int) -> None:
+        self.sleep_ms(ms)
+        await _real_asyncio.sleep(0)
 
     def sleep_us(self, us: int) -> None:
         self.sleeps_us.append(us)
@@ -106,7 +111,6 @@ class FakeI2C:
     def __init__(self, bus_id, freq=400_000):
         self.bus_id = bus_id
         self.freq = freq
-        # Map of (dev_addr, mem_addr) -> bytearray or callable
         self.mem: dict[tuple[int, int], bytearray] = {}
         self.writes: list[tuple[int, int, bytes]] = []
         self.devices: list[int] = []
@@ -124,9 +128,9 @@ class FakeI2C:
             data = self.mem[(addr, memaddr)]
             if callable(data):
                 data = data(len(buf))
-            buf[:] = data[: len(buf)]
-            return
-        # Fallback: assemble byte-by-byte from consecutive registers
+            if len(data) >= len(buf):
+                buf[:] = data[: len(buf)]
+                return
         for i in range(len(buf)):
             key = (addr, memaddr + i)
             if key not in self.mem:
@@ -188,6 +192,8 @@ class FakeServo:
     def __init__(self, servo_id: int):
         self.servo_id = servo_id
         self._angle = 0
+        self._pulse_width = 1500
+        self._calibration = (640, 2420, 1500, 2470, 2200)
         self.history: list[tuple[int, int | None]] = []
 
     def angle(self, angle: int | None = None, time_ms: int | None = None):
@@ -196,6 +202,46 @@ class FakeServo:
         self._angle = angle
         self.history.append((angle, time_ms))
         return None
+
+    def pulse_width(self, value: int | None = None):
+        if value is None:
+            return self._pulse_width
+        self._pulse_width = value
+        return None
+
+    def calibration(self, *args):
+        if not args:
+            return self._calibration
+        if len(args) == 3:
+            self._calibration = (args[0], args[1], args[2], self._calibration[3], self._calibration[4])
+        elif len(args) == 5:
+            self._calibration = tuple(args)
+        else:
+            raise TypeError("calibration takes 0, 3, or 5 arguments")
+        return None
+
+
+class FakeLED:
+    def __init__(self, idx: int):
+        self.idx = idx
+        self.state = False
+
+    def on(self) -> None:
+        self.state = True
+
+    def off(self) -> None:
+        self.state = False
+
+    def toggle(self) -> None:
+        self.state = not self.state
+
+
+class FakeSwitch:
+    def __init__(self) -> None:
+        self.cb = None
+
+    def callback(self, fn) -> None:
+        self.cb = fn
 
 
 def install_fakes():
@@ -207,13 +253,14 @@ def install_fakes():
     uarts: dict[int, FakeUART] = {}
     servos: dict[int, FakeServo] = {}
 
-    # Patch time module in-place with MicroPython helpers
+    # Patch time and asyncio modules with MicroPython helpers
     _real_time.sleep_ms = clock.sleep_ms  # type: ignore[attr-defined]
     _real_time.sleep_us = clock.sleep_us  # type: ignore[attr-defined]
     _real_time.ticks_ms = clock.ticks_ms  # type: ignore[attr-defined]
     _real_time.ticks_us = clock.ticks_us  # type: ignore[attr-defined]
     _real_time.ticks_add = clock.ticks_add  # type: ignore[attr-defined]
     _real_time.ticks_diff = clock.ticks_diff  # type: ignore[attr-defined]
+    _real_asyncio.sleep_ms = clock.sleep_ms_async  # type: ignore[attr-defined]
 
     # micropython fake
     mp_mod = types.ModuleType("micropython")
@@ -239,9 +286,9 @@ def install_fakes():
         return i2c_buses[bus_id]
 
     def make_uart(uart_id, baudrate=9600, **kwargs):
-        uart = FakeUART(uart_id, baudrate=baudrate, **kwargs)
-        uarts[uart_id] = uart
-        return uart
+        if uart_id not in uarts:
+            uarts[uart_id] = FakeUART(uart_id, baudrate=baudrate, **kwargs)
+        return uarts[uart_id]
 
     def time_pulse_us(pin, pulse_level, timeout_us=1_000_000):
         if not pulse_responses:
@@ -266,6 +313,8 @@ def install_fakes():
         return servos[servo_id]
 
     pyb_mod.Servo = make_servo  # type: ignore[attr-defined]
+    pyb_mod.LED = FakeLED  # type: ignore[attr-defined]
+    pyb_mod.Switch = FakeSwitch  # type: ignore[attr-defined]
     sys.modules["pyb"] = pyb_mod
 
     return {
