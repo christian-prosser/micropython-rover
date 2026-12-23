@@ -8,6 +8,8 @@ Items marked TODO should be verified/calibrated during physical bring-up
 from micropython import const
 
 # --- TB6612FNG Dual Motor Driver ---
+# TODO(hardware): X17 (PB3) is shared with the onboard USR switch (4.7 kOhm pull-down
+# when pressed) and conflicts with `pyb.Switch()`. Move STBY to a free GPIO (e.g. X18/Y11).
 MOTOR_STBY = "X17"
 MOTOR_A_PINS = ("Y6", "Y5", "Y7")  # (AIN1, AIN2, PWMA / TIM12 CH1)
 MOTOR_B_PINS = ("X11", "X12", "Y8")  # (BIN1, BIN2, PWMB / TIM12 CH2)

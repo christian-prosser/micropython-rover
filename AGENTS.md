@@ -15,7 +15,7 @@ Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `src/config.
 
 | Peripheral | Interface | Pyboard Pins | Notes |
 | --- | --- | --- | --- |
-| **TB6612FNG Dual Motor Driver** | GPIO + PWM (20 kHz) | `STBY=X17`, `AIN1=Y6`, `AIN2=Y5`, `PWMA=Y7` (TIM12 CH1), `BIN1=X11`, `BIN2=X12`, `PWMB=Y8` (TIM12 CH2) | 3.7V LiPo drives VM/motors; logic on 3.3V |
+| **TB6612FNG Dual Motor Driver** | GPIO + PWM (20 kHz) | `STBY=X17`, `AIN1=Y6`, `AIN2=Y5`, `PWMA=Y7` (TIM12 CH1), `BIN1=X11`, `BIN2=X12`, `PWMB=Y8` (TIM12 CH2) | **Check `HARDWARE_TODO.md`**: diagram has `STBY=X17` (USR switch conflict), `VCC=VIN` (move to `3V3`), and missing Pyboard `GND` link |
 | **BMP180 Barometer / Temp** | I2C Bus 1 (`X`) | `SCL=X9`, `SDA=X10` | 3.3V power, I2C addr `0x77` (119) |
 | **MPU-9150 9-DOF IMU** | I2C Bus 2 (`Y`) | `SCL=Y9`, `SDA=Y10` | 3.3V power, MPU addr `0x68` (104), Mag addr `0x0C` (12) |
 | **SRF04 / HC-SR04 Ultrasonic** | GPIO | `TRIG=Y3`, `ECHO=Y4` | VCC on `VIN` (5V); `Y4` is 5V-tolerant; avoid `X5`/`X6` |
