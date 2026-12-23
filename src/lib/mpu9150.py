@@ -1,13 +1,29 @@
 """InvenSense MPU-9150 9-DOF IMU driver (MPU-6050 accel/gyro + AK8975 magnetometer).
 
-Features:
-- Accepts a pre-constructed `machine.I2C` instance (centralized bus ownership)
-- Pre-allocated buffers (`readfrom_mem_into`) for low-allocation sensor loops
-- Configurable Digital Low-Pass Filter (DLPF, default 3 = ~44 Hz) to reject motor vibration
-- Defaults to high-resolution rover ranges (+/-2g, +/-250 deg/s)
-- Follows AK8975 power-down sequence after Fuse ROM read, adds timeouts, and
-  checks ST2 (HOFL overflow / DERR read error) on every magnetometer read
-- Atomic 14-byte `read_imu()` burst for synchronized accel + temp + gyro fusion
+References:
+- InvenSense MPU-9150 Product Specification (PS-MPU-9150A-00):
+  https://www.gotronic.fr/pj-797.pdf
+- InvenSense MPU-9150 Register Map & Descriptions (RM-MPU-9150A-00):
+  https://cdn.sparkfun.com/datasheets/Sensors/IMU/MPU-9150-Register-Map.pdf
+- SparkFun MPU-9150 Hookup Guide (SEN-11486):
+  https://learn.sparkfun.com/tutorials/mpu-9150-hookup-guide
+- MicroPython `machine.I2C` API (v1.29):
+  https://docs.micropython.org/en/v1.29.0/library/machine.I2C.html
+
+Key Hardware Details:
+- Supply / I2C logic: 3.3V (MPU addr 0x68 when AD0=LOW, 0x69 when AD0=HIGH;
+  AK8975 magnetometer at 0x0C once I2C bypass / passthrough is enabled).
+- Units: accel in `g`, gyro in `deg/s`, die temp in `C`, magnetometer in `uT`.
+- DLPF (`CONFIG` reg 0x1A, bits [2:0]):
+    0: 260 Hz (8 kHz gyro clock)   1: 184 Hz (1 kHz)   2: 94 Hz (1 kHz)
+    3:  44 Hz (1 kHz, default)     4:  21 Hz (1 kHz)   5: 10 Hz (1 kHz)
+    6:   5 Hz (1 kHz)
+- Axis alignment: the internal AK8975 die is rotated relative to the MPU-6050
+  accel/gyro frame (`MPU_X = MAG_Y`, `MPU_Y = MAG_X`, `MPU_Z = -MAG_Z`); this
+  driver remaps magnetometer readings into the MPU accel/gyro coordinate frame.
+- Magnetometer status: reads 7 bytes (0x03..0x09) to inspect `ST2` (`0x08` HOFL
+  magnetic overflow and `0x04` DERR read error) and follows the AK8975 power-down
+  transition after reading Fuse ROM sensitivity adjustments (`0x10..0x12`).
 """
 
 import asyncio

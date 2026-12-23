@@ -1,4 +1,18 @@
-"""Safe angle-clamped servo wrapper and pan/tilt helper for Pyboard servo headers."""
+"""Angle-clamped RC servo wrapper and pan/tilt mount helper for Pyboard.
+
+References:
+- MicroPython `pyb.Servo` API (v1.29, STM32 / Pyboard):
+  https://docs.micropython.org/en/v1.29.0/library/pyb.Servo.html
+
+Key Details:
+- Pyboard hardware servo headers `pyb.Servo(1..4)` map to pins `X1..X4` (50 Hz PWM).
+- Default `pyb.Servo` pulse calibration is `(640, 2420, 1500, 2470, 2200)` us;
+  use `BoundedServo.calibrate(...)` if your SG90/MG90S endpoints differ.
+- Calling `release()` sets `pulse_width(0)` to stop pulses so idle servos do not
+  buzz, heat up, or draw continuous holding current.
+- `sweep_angles()` is a pure, non-blocking generator so both synchronous shakedown
+  scripts and `asyncio` scanning loops can share the same angle-stepping logic.
+"""
 
 import pyb
 

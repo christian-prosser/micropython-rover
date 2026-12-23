@@ -1,6 +1,20 @@
 """Toshiba TB6612FNG dual H-bridge DC motor driver for MicroPython.
 
-TB6612FNG Truth Table:
+References:
+- Toshiba TB6612FNG Datasheet:
+  https://toshiba.semicon-storage.com/info/docget.jsp?did=13306&prodName=TB6612FNG
+- SparkFun TB6612FNG Breakout (ROB-09457 / ROB-14451) & Datasheet Mirror:
+  https://www.sparkfun.com/products/9457
+  https://cdn.sparkfun.com/datasheets/Robotics/TB6612FNG.pdf
+- MicroPython `machine.PWM` API (v1.29):
+  https://docs.micropython.org/en/v1.29.0/library/machine.PWM.html
+
+Key Electrical Specs (per datasheet):
+- Motor supply (VM): 2.5V–13.5V (max 15V); Logic supply (VCC): 2.7V–5.5V
+- Output current: 1.2A average (3.2A peak) per channel
+- PWM input frequency: up to 100 kHz (20 kHz default avoids audible motor whine)
+
+TB6612FNG Control Function Truth Table (H-Bridge):
 | IN1 | IN2 | PWM | STBY | OUT1 | OUT2 | Mode                 |
 |-----|-----|-----|------|------|------|----------------------|
 | H   | H   | H/L | H    | L    | L    | Short brake          |

@@ -1,7 +1,19 @@
 """Bosch BMP180 barometric pressure and temperature sensor driver.
 
-Datasheet: BST-BMP180-DS000-09
-Default I2C address: 0x77 (119), Chip ID at 0xD0: 0x55.
+References:
+- Bosch Sensortec BMP180 Datasheet (BST-BMP180-DS000-09):
+  https://cdn-shop.adafruit.com/datasheets/BST-BMP180-DS000-09.pdf
+- MicroPython `machine.I2C` API (v1.29):
+  https://docs.micropython.org/en/v1.29.0/library/machine.I2C.html
+
+Key Details (per datasheet):
+- I2C address: 0x77 (7-bit, fixed); Chip ID register 0xD0 == 0x55
+- Operating supply: 1.8V–3.6V (3.3V logic/power; NOT 5V-tolerant)
+- Calibration EEPROM: 11x 16-bit coefficients at 0xAA–0xBF (Section 3.4)
+- Compensation math: Section 3.5 / Figure 4 (verified against worked example:
+  UT=27898, UP=23843 at oss=0 -> 15.0 C, 69964 Pa)
+- Altitude uses the International Standard Atmosphere (ISA) barometric formula
+  with sea-level reference `baseline_pa=101325.0` Pa (Section 3.6).
 """
 
 import asyncio

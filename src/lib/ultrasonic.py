@@ -1,11 +1,19 @@
-"""HC-SR04 / SRF04 ultrasonic rangefinder driver for MicroPython.
+"""HC-SR04 / Devantech SRF04 ultrasonic rangefinder driver for MicroPython.
 
-Features:
-- Uses `machine.time_pulse_us` with a timeout (never hangs on missed echoes)
-- Enforces acoustic echo settling cooldown (`cooldown_ms=60`)
-- Supports both synchronous (`distance_cm` / `distance_m`) and cooperative
-  `asyncio` (`distance_cm_async` / `distance_m_async`) multi-sample median reads
-- Optional temperature compensation for speed of sound (`temp_c=20.0`)
+References:
+- Devantech SRF04 Technical Specification:
+  https://www.robot-electronics.co.uk/htm/srf04tech.htm
+- MicroPython `machine.time_pulse_us` API (v1.29):
+  https://docs.micropython.org/en/v1.29.0/library/machine.html#machine.time_pulse_us
+
+Key Timing & Electrical Details:
+- Supply: 5V (`VIN`), ~30 mA active; 40 kHz 8-cycle ultrasonic burst.
+- Trigger: >= 10 us HIGH pulse; Echo: HIGH pulse width proportional to round-trip time.
+- Range: ~3 cm to 3–4 m; default 30,000 us timeout (~5 m) prevents lockups.
+- Cycle time: >= 60 ms cooldown between pings avoids phantom echoes from prior pings.
+- 5V echo safety: on Pyboard STM32F405, `Y4` (PB9) is 5V-tolerant in digital input
+  mode; never connect a 5V ECHO output to `X5` (PA4) or `X6` (PA5) without a divider.
+- Distance conversion uses dry-air speed of sound `c = 331.3 + 0.606 * temp_c` (m/s).
 """
 
 import asyncio

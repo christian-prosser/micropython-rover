@@ -1,7 +1,20 @@
-"""Non-blocking line-oriented UART driver for the HC-05 Bluetooth module.
+"""Non-blocking line-oriented UART serial link for teleop and telemetry.
 
-Pass a pre-constructed `machine.UART` instance (e.g. `machine.UART(2, 9600)` on
-Pyboard pins TX=X3 -> HC-05 RXD, RX=X4 -> HC-05 TXD).
+References:
+- MicroPython `machine.UART` API (v1.29):
+  https://docs.micropython.org/en/v1.29.0/library/machine.UART.html
+- HC-05 Bluetooth SPP Module Reference (pinout, voltage, default baud rates):
+  https://components101.com/wireless/hc-05-bluetooth-module
+
+Key Notes (when used with an HC-05 Bluetooth module):
+- Pass a pre-constructed `machine.UART` instance (e.g., UART 2 on Pyboard:
+  `TX=X3 -> HC-05 RXD`, `RX=X4 -> HC-05 TXD`).
+- Most blue ZS-040 HC-05 breakouts have an onboard 3.3V regulator requiring
+  3.6V–6V on `VCC` while keeping `TXD`/`RXD` at 3.3V logic (verify silkscreen).
+- Typical HC-05 defaults: 9600 8N1 in data mode, 38400 in AT command mode,
+  pairing PIN `1234` or `0000`.
+- Framing: UTF-8 newline-delimited lines (`\\n`), bounded by `max_line_len` to
+  protect Pyboard RAM from malformed or unterminated bursts.
 """
 
 import asyncio

@@ -1,4 +1,17 @@
-"""Hardware-agnostic differential-drive chassis kinematics controller."""
+"""Hardware-agnostic differential-drive chassis kinematics controller.
+
+Accepts any two motor channels implementing `set_speed(float)`, `coast()`,
+`brake()`, and `.speed` (e.g., `TB6612FNG.motor_a` / `motor_b`), keeping
+higher-level driving logic decoupled from the underlying H-bridge driver.
+
+Conventions:
+- Commands (`left`, `right`, `throttle`, `turn`) are normalized to [-1.0, +1.0].
+- Positive `throttle` drives forward; positive `turn` turns clockwise (right):
+  `left = throttle + turn`, `right = throttle - turn`, proportionally scaled
+  whenever `max(|left|, |right|) > 1.0` so turn curvature is preserved.
+- Non-zero wheel magnitudes are optionally lifted into `[min_duty, 1.0]` to
+  overcome static friction / DC motor stall deadband while keeping `0.0` at 0.
+"""
 
 
 class DifferentialDrive:
