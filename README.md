@@ -6,7 +6,7 @@ MicroPython firmware for a Pyboard-based wheeled rover (STM32F405), targeting **
 > - **PYBv1.0** uses an 8 MHz crystal → flash `PYBV10-*.dfu`.
 > - **PYBv1.1** uses a 12 MHz crystal → flash `PYBV11-*.dfu`.
 > - This repo currently assumes **PYBv1.1** for firmware links and type stubs.
-> - See [`HARDWARE_TODO.md`](HARDWARE_TODO.md) for the full list of hardware questions, wiring checks, and bring-up calibrations to verify when you have the board.
+> - See [`TODO.md`](TODO.md) for the full list of hardware questions, wiring checks, bring-up calibrations, and planned features.
 
 ---
 

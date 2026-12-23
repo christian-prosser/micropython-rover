@@ -1,7 +1,7 @@
-# Hardware Verification & Bring-Up TODOs
+# Rover TODOs & Roadmap
 
-Checklist of open hardware questions, wiring bugs found in the Fritzing diagram,
-bench calibrations, and planned next features once Stage 1 modernization is done.
+Checklist of hardware bring-up items, wiring diagram bugs to verify on the bench,
+per-component calibrations, and planned software features toward exploration / SLAM.
 
 ---
 

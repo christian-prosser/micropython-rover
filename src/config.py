@@ -2,7 +2,7 @@
 
 All pin assignments match `diagrams/MicroPython Rover wiring diagram_bb.png`.
 Items marked TODO should be verified/calibrated during physical bring-up
-(see HARDWARE_TODO.md).
+(see TODO.md).
 """
 
 from micropython import const
