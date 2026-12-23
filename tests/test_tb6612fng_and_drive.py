@@ -18,6 +18,7 @@ if SRC_DIR not in sys.path:
 class TestTB6612FNG(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
+        self.addCleanup(self.ctx["restore"])
         sys.modules.pop("lib.tb6612fng", None)
         self.md = importlib.import_module("lib.tb6612fng")
         self.driver = self.md.TB6612FNG(
@@ -119,6 +120,7 @@ class TestTB6612FNG(unittest.TestCase):
 class TestDifferentialDrive(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
+        self.addCleanup(self.ctx["restore"])
         sys.modules.pop("lib.tb6612fng", None)
         sys.modules.pop("lib.drive", None)
         self.md = importlib.import_module("lib.tb6612fng")

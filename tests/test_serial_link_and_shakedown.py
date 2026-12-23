@@ -20,6 +20,7 @@ if SRC_DIR not in sys.path:
 class TestSerialLink(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
+        self.addCleanup(self.ctx["restore"])
         sys.modules.pop("lib.serial_link", None)
         self.bt_mod = importlib.import_module("lib.serial_link")
         self.uart = FakeUART(2, 9600)
@@ -55,6 +56,7 @@ class TestSerialLink(unittest.TestCase):
 class TestRoverAndShakedown(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
+        self.addCleanup(self.ctx["restore"])
         for name in (
             "rover",
             "shakedown",
@@ -139,7 +141,8 @@ class TestRoverAndShakedown(unittest.TestCase):
 
         uart2 = machine_mod.UART(2, 9600)
         uart2.feed_rx(b"PING\n")
-        sd_mod.test_bluetooth(duration_s=1)
+        rx_count = sd_mod.test_bluetooth(duration_s=1)
+        self.assertEqual(rx_count, 1)
         self.assertIn(b"ROVER READY\n", uart2.tx_log)
         self.assertIn(b"ECHO: PING\n", uart2.tx_log)
 

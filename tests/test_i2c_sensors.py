@@ -20,6 +20,7 @@ if SRC_DIR not in sys.path:
 class TestBMP180(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
+        self.addCleanup(self.ctx["restore"])
         sys.modules.pop("lib.bmp180", None)
         self.mod = importlib.import_module("lib.bmp180")
 
@@ -86,6 +87,7 @@ class TestBMP180(unittest.TestCase):
 class TestMPU9150(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
+        self.addCleanup(self.ctx["restore"])
         sys.modules.pop("lib.mpu9150", None)
         self.mod = importlib.import_module("lib.mpu9150")
 

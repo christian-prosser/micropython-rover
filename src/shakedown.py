@@ -169,15 +169,21 @@ def test_bluetooth(duration_s=15, rover=None):
     bt = r.bt
     bt.send_line("ROVER READY")
     print(
-        "HC-05 UART {} at {} baud: echoing lines for {}s...".format(
+        "HC-05 UART {} at {} baud: echoing lines for {}s (Ctrl-C to stop)...".format(
             config.BT_UART_ID, config.BT_BAUDRATE, duration_s
         )
     )
+    rx_count = 0
     deadline = time.ticks_add(time.ticks_ms(), duration_s * 1000)
-    while time.ticks_diff(deadline, time.ticks_ms()) > 0:
-        line = bt.poll_line()
-        if line is not None:
-            print("  RX:", line)
-            bt.send_line("ECHO: " + line)
-        time.sleep_ms(20)
-    print("Bluetooth echo test complete.")
+    try:
+        while time.ticks_diff(deadline, time.ticks_ms()) > 0:
+            line = bt.poll_line()
+            if line is not None:
+                rx_count += 1
+                print("  RX:", line)
+                bt.send_line("ECHO: " + line)
+            time.sleep_ms(20)
+    except KeyboardInterrupt:
+        pass
+    print("Bluetooth echo test complete ({} line(s) received).".format(rx_count))
+    return rx_count

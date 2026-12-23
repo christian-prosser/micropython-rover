@@ -19,6 +19,7 @@ if SRC_DIR not in sys.path:
 class TestUltrasonic(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
+        self.addCleanup(self.ctx["restore"])
         sys.modules.pop("lib.ultrasonic", None)
         self.us = importlib.import_module("lib.ultrasonic")
         self.sensor = self.us.Ultrasonic("Y3", "Y4", timeout_us=30_000, cooldown_ms=60)
@@ -66,6 +67,7 @@ class TestUltrasonic(unittest.TestCase):
 class TestBoundedServo(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
+        self.addCleanup(self.ctx["restore"])
         sys.modules.pop("lib.servo", None)
         self.sv = importlib.import_module("lib.servo")
 

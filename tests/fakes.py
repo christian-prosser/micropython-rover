@@ -251,13 +251,27 @@ class FakeSwitch:
 
 
 def install_fakes():
-    """Install fake MicroPython modules into sys.modules and return a test context."""
+    """Install fake MicroPython modules into sys.modules and return a test context.
+
+    Call `ctx["restore"]()` (e.g. via `self.addCleanup(ctx["restore"])`) to
+    restore patched `time`, `asyncio`, and `sys.modules` entries after each test.
+    """
     clock = FakeClock()
     event_log: list[tuple] = []
     pulse_responses: list[int] = []
     i2c_buses: dict[int, FakeI2C] = {}
     uarts: dict[int, FakeUART] = {}
     servos: dict[int, FakeServo] = {}
+
+    _sentinel = object()
+    saved_time = {
+        name: getattr(_real_time, name, _sentinel)
+        for name in ("sleep_ms", "sleep_us", "ticks_ms", "ticks_us", "ticks_add", "ticks_diff")
+    }
+    saved_asyncio_sleep_ms = getattr(_real_asyncio, "sleep_ms", _sentinel)
+    saved_modules = {
+        name: sys.modules.get(name, _sentinel) for name in ("micropython", "machine", "pyb")
+    }
 
     # Patch time and asyncio modules with MicroPython helpers
     _real_time.sleep_ms = clock.sleep_ms  # type: ignore[attr-defined]
@@ -323,6 +337,24 @@ def install_fakes():
     pyb_mod.Switch = FakeSwitch  # type: ignore[attr-defined]
     sys.modules["pyb"] = pyb_mod
 
+    def restore() -> None:
+        for name, orig in saved_time.items():
+            if orig is _sentinel:
+                if hasattr(_real_time, name):
+                    delattr(_real_time, name)
+            else:
+                setattr(_real_time, name, orig)
+        if saved_asyncio_sleep_ms is _sentinel:
+            if hasattr(_real_asyncio, "sleep_ms"):
+                delattr(_real_asyncio, "sleep_ms")
+        else:
+            _real_asyncio.sleep_ms = saved_asyncio_sleep_ms  # type: ignore[attr-defined]
+        for name, orig in saved_modules.items():
+            if orig is _sentinel:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = orig  # type: ignore[assignment]
+
     return {
         "clock": clock,
         "event_log": event_log,
@@ -331,4 +363,5 @@ def install_fakes():
         "uarts": uarts,
         "servos": servos,
         "scheduled": scheduled,
+        "restore": restore,
     }
