@@ -1,11 +1,10 @@
 # MicroPython Rover — Project & Agent Guide
 
-This repository contains MicroPython firmware for a Pyboard-based wheeled rover.
+This repository contains MicroPython firmware for a **Pyboard v1.0 (`PYBV10`)** wheeled rover.
 
-> **TODO (Hardware Verification):** Confirm the silkscreen on the physical board (`PYBv1.0` vs `PYBv1.1`) before flashing firmware.
-> - `PYBv1.0` uses an 8 MHz HSE crystal (`PYBV10` `.dfu`, ~95 KB internal flash).
-> - `PYBv1.1` uses a 12 MHz HSE crystal (`PYBV11` `.dfu`, ~112 KB internal flash).
-> - Currently assumed: **Pyboard v1.1 (`PYBV11`)** targeting **MicroPython v1.29.0**.
+- **Board:** Pyboard v1.0 (`PYBV10`, STM32F405RGT6, 168 MHz, 192 KB RAM, ~95 KB usable `/flash`, 8 MHz HSE crystal, MCP1802 LDO max **10V** on `V+`/`VIN`, no underside JST battery pads).
+- **Firmware target:** **MicroPython v1.29.0** (`PYBV10-*.dfu` — never flash `PYBV11`).
+- **Type stubs:** `micropython-stm32-pybv11-stubs` (v1.29.0) — PyPI has no separate `pybv10` stub package, and v1.0/v1.1 share the exact same STM32F405RGT6 MCU, pinout, and APIs.
 
 ---
 
@@ -22,14 +21,14 @@ Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `src/config.
 | **HC-05 Bluetooth Serial** | UART 2 | `TX=X3` (to HC-05 RXD), `RX=X4` (to HC-05 TXD) | Verify VCC rating (`3V3` vs `VIN`) on breakout |
 | **Servos 1 & 2** | Servo headers | `Servo(1)=X1`, `Servo(2)=X2` | Powered from `VIN` |
 | **Onboard LEDs & USR Switch** | Built-in | `pyb.LED(1..4)`, `pyb.Switch()` | Available on all Pyboard v1.x |
-| **Internal Flash & Optional SD** | `/flash` (code), `/sd` (logs) | Built-in flash (~112 KB) | Deploy `src/` to `/flash`; add `/flash/SKIPSD` if SD card is inserted for logging |
+| **Internal Flash & Optional SD** | `/flash` (code), `/sd` (logs) | Built-in flash (~95 KB on PYBv1.0) | Deploy `src/` to `/flash`; add `/flash/SKIPSD` if SD card is inserted for logging |
 
 ---
 
 ## Repository Layout
 
 - `TODO.md` — Open hardware questions, wiring safety checks, bring-up calibration checklist, and planned software roadmap.
-- `src/` — All device firmware deployed to `/flash/` (~112 KB limit on PYBv1.1; see `src/boot.py` for escalation options: `.mpy` via `mpy-cross`, frozen modules, or `/sd` boot).
+- `src/` — All device firmware deployed to `/flash/` (~95 KB limit on PYBv1.0; see `src/boot.py` for escalation options: `.mpy` via `mpy-cross`, frozen modules, or `/sd` boot).
   - `src/boot.py` — Minimal Pyboard boot script.
   - `src/main.py` — Entry point run automatically after `boot.py`.
   - `src/config.py` — Single source of truth for pin assignments, I2C buses, motor calibration, servo limits, and UART settings.
@@ -65,7 +64,7 @@ When writing or reviewing code in `src/`:
    - Use `micropython.const()` for compile-time integer constants.
    - Pre-allocate `bytearray` buffers and use `readfrom_mem_into` / in-place buffer slicing in tight sensor/UART loops.
    - `struct.unpack` enforces exact buffer lengths — use `buf[0]` or `'B'`/`'b'` for 1-byte values, never `'h'`/`'H'`.
-   - Mind the ~112 KB internal `/flash` limit (see `src/boot.py` for `.mpy` / frozen / `/sd` escalation paths).
+   - Mind the ~95 KB internal `/flash` limit on PYBv1.0 (see `src/boot.py` for `.mpy` / frozen / `/sd` escalation paths).
 7. **Strict package imports (`from lib.<module> import ...`)**:
    - Never add `src/lib` to `sys.path` (avoids double-importing modules under two names). Always import drivers as `from lib.<module> import ...` so code works identically on `/flash` and via `mpremote mount src`.
 

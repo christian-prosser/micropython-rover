@@ -42,7 +42,7 @@
             "problemMatcher": []
         },
         {
-            "label": "MicroPython: Install/Update PYBv1.1 Stubs",
+            "label": "MicroPython: Install/Update STM32 Pyboard Stubs",
             "type": "shell",
             "command": "uv pip install -U micropython-stm32-pybv11-stubs --target typings",
             "problemMatcher": []

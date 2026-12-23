@@ -3,8 +3,8 @@
 # Deployment & Storage Architecture (Option A: internal /flash):
 # - All rover firmware in `src/` deploys to `/flash/` so bumpy driving cannot
 #   unseat a microSD card and crash code execution.
-# - Internal flash budget: PYBv1.1 has ~112 KB usable filesystem space
-#   (PYBv1.0 has ~95 KB). Check free space on-device anytime via:
+# - Internal flash budget: PYBv1.0 has ~95 KB usable filesystem space
+#   (PYBv1.1 has ~112 KB). Check free space on-device anytime via:
 #       import os; s = os.statvfs("/flash"); print(s[0] * s[3], "bytes free")
 # - If the codebase ever approaches the internal flash limit, escalate in order:
 #     1. Precompile `src/lib/*.py` to `.mpy` bytecode using `mpy-cross`

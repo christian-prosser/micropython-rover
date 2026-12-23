@@ -7,16 +7,14 @@ per-component calibrations, and planned software features toward exploration / S
 
 ## 1. Board Identification & Firmware Flashing
 
-- [ ] **Confirm PCB silkscreen**: Check whether the physical board says **`PYBv1.0`** (8 MHz crystal) or **`PYBv1.1`** (12 MHz crystal).
-  - The Fritzing diagram uses a `PYBv1.0` part; this repo currently assumes `PYBv1.1` for stubs/links.
-  - Flash the matching **MicroPython v1.29.0** `.dfu` image (`PYBV10` vs `PYBV11`) — flashing the wrong one causes USB clock mismatch.
-- [ ] **Flash MicroPython v1.29.0** via Zadig (WinUSB) + `dfu-util` (or STM32CubeProgrammer). See `README.md`.
+- [x] **Confirm PCB silkscreen**: Confirmed **`PYBv1.0`** (8 MHz HSE crystal, MCP1802 LDO max **10V** on `V+`/`VIN`, no underside JST battery pads, `BOOT0` pin for DFU).
+- [ ] **Flash MicroPython v1.29.0 (`PYBV10-*.dfu`)** from https://micropython.org/download/PYBV10/ via Zadig (WinUSB) + `dfu-util` (or STM32CubeProgrammer). Jumper **`BOOT0` → `3V3`** for hardware DFU mode. See `README.md`.
 - [ ] **Verify REPL & firmware version**:
   ```powershell
   uv run mpremote exec "import sys; print(sys.implementation)"
   ```
 - [ ] **Decide on USB mode & microSD logging (`SKIPSD`)**:
-  - Firmware deploys from `src/` to internal `/flash/` (~112 KB usable on PYBv1.1; ~95 KB on PYBv1.0; currently **56.9 KB** — see `src/boot.py` for `.mpy` / frozen / `/sd` escalation options).
+  - Firmware deploys from `src/` to internal `/flash/` (~95 KB usable on PYBv1.0; currently **57.1 KB** — see `src/boot.py` for `.mpy` / frozen / `/sd` escalation options).
   - If a microSD card is inserted, Pyboard boots `/sd` instead of `/flash` unless an empty `/flash/SKIPSD` file exists. Either remove the SD card during bring-up or create `/flash/SKIPSD` (`uv run mpremote exec "open('/flash/SKIPSD','w').close()"`).
   - Once `mpremote` is working reliably, consider uncommenting `pyb.usb_mode("VCP")` in `src/boot.py` to disable USB Mass Storage (`D:/`) and prevent Windows/Pyboard FAT corruption.
 

@@ -1,12 +1,8 @@
 # micropython-rover
 
-MicroPython firmware for a Pyboard-based wheeled rover (STM32F405), targeting **MicroPython v1.29.0**.
+MicroPython firmware for a **Pyboard v1.0 (`PYBV10`, STM32F405RGT6)** wheeled rover, targeting **MicroPython v1.29.0**.
 
-> **TODO (Hardware Check Before Flashing):** Confirm the silkscreen on your physical Pyboard (`PYBv1.0` vs `PYBv1.1`).
-> - **PYBv1.0** uses an 8 MHz crystal → flash `PYBV10-*.dfu`.
-> - **PYBv1.1** uses a 12 MHz crystal → flash `PYBV11-*.dfu`.
-> - This repo currently assumes **PYBv1.1** for firmware links and type stubs.
-> - See [`TODO.md`](TODO.md) for the full list of hardware questions, wiring checks, bring-up calibrations, and planned features.
+> See [`TODO.md`](TODO.md) for wiring safety checks, bench bring-up calibrations, and the planned feature roadmap.
 
 ---
 
@@ -25,26 +21,25 @@ uv sync
 uv pip install -U micropython-stm32-pybv11-stubs --target typings
 ```
 
-*(If your physical board turns out to be PYBv1.0, the PYBv1.1 stubs share the same STM32F405 pins and APIs.)*
+*(Note: PyPI does not publish a separate `pybv10` stub package; `micropython-stm32-pybv11-stubs` targets the exact same STM32F405RGT6 MCU, pinout, and v1.29.0 APIs.)*
 
 ---
 
-### 2. Flash Latest Firmware to the Pyboard (v1.29.0)
+### 2. Flash Latest Firmware to the Pyboard v1.0 (v1.29.0)
 
-1. **Download the latest standard `.dfu` build** for your confirmed board revision:
-   - PYBv1.1: https://micropython.org/download/PYBV11/
+1. **Download the latest standard `PYBV10` `.dfu` build** (8 MHz crystal — do **not** flash `PYBV11`):
    - PYBv1.0: https://micropython.org/download/PYBV10/
 2. **Enter DFU bootloader mode**:
    - *Via REPL (if currently booting)*: run `import machine; machine.bootloader()`.
-   - *Via hardware jumper*: unplug USB, jumper **`DFU` / `BOOT0` (`P1`)** to **`3V3`**, then reconnect USB.
+   - *Via hardware jumper*: unplug USB, jumper **`BOOT0`** to **`3V3`**, then reconnect USB.
 3. **Install WinUSB DFU driver (one-time on Windows)**:
    - Open **[Zadig](https://zadig.akeo.ie/)** → **Options → List All Devices** → select **STM32 BOOTLOADER** → choose **WinUSB** → click **Replace/Install Driver**.
    - *(Modern Windows 10/11 includes built-in USB CDC serial drivers — no `pybcdc.inf` needed.)*
 4. **Flash with `dfu-util`** (download Windows binaries from https://dfu-util.sourceforge.net/releases/, or use ST's [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprogrammer.html) with a `.hex`/`.bin` image):
    ```powershell
-   dfu-util --alt 0 -D PYBV11-2026xxxx-v1.29.0.dfu
+   dfu-util --alt 0 -D PYBV10-2026xxxx-v1.29.0.dfu
    ```
-5. **Unplug, remove the `DFU`–`3V3` jumper, and replug USB.** Verify with:
+5. **Unplug, remove the `BOOT0`–`3V3` jumper, and replug USB.** Verify with:
    ```powershell
    uv run mpremote exec "import sys; print(sys.implementation)"
    ```
@@ -55,7 +50,7 @@ uv pip install -U micropython-stm32-pybv11-stubs --target typings
 
 All device code lives in `src/` and deploys to **internal flash (`/flash`)** so bumpy rover movement cannot unseat a microSD card mid-run.
 
-* **Internal flash budget:** PYBv1.1 has **~112 KB** usable filesystem space (~95 KB on PYBv1.0). Check free space on-device anytime:
+* **Internal flash budget:** PYBv1.0 has **~95 KB** usable filesystem space (current `src/` is ~57 KB). Check free space on-device anytime:
   ```powershell
   uv run mpremote exec "import os; s = os.statvfs('/flash'); print(s[0] * s[3], 'bytes free of', s[0] * s[2])"
   ```
