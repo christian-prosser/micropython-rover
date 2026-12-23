@@ -213,7 +213,13 @@ class FakeServo:
         if not args:
             return self._calibration
         if len(args) == 3:
-            self._calibration = (args[0], args[1], args[2], self._calibration[3], self._calibration[4])
+            self._calibration = (
+                args[0],
+                args[1],
+                args[2],
+                self._calibration[3],
+                self._calibration[4],
+            )
         elif len(args) == 5:
             self._calibration = tuple(args)
         else:

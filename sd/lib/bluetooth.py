@@ -1,21 +1,19 @@
 """Non-blocking line-oriented UART driver for the HC-05 Bluetooth module.
 
-Default wiring on Pyboard: UART 2 (TX=X3 -> HC-05 RXD, RX=X4 -> HC-05 TXD).
+Pass a pre-constructed `machine.UART` instance (e.g. `machine.UART(2, 9600)` on
+Pyboard pins TX=X3 -> HC-05 RXD, RX=X4 -> HC-05 TXD).
 """
 
 import asyncio
-
-import machine
 
 
 class BluetoothLink:
     """Line-buffered serial link over UART for teleop commands and telemetry."""
 
-    def __init__(self, uart_id=2, baudrate=9600, uart=None, max_line_len=256):
-        if uart is not None:
-            self._uart = uart
-        else:
-            self._uart = machine.UART(uart_id, baudrate)
+    def __init__(self, uart, max_line_len=256):
+        if max_line_len <= 0:
+            raise ValueError("max_line_len must be > 0")
+        self._uart = uart
         self._max_line_len = max_line_len
         self._rx_buf = bytearray()
 
@@ -38,27 +36,33 @@ class BluetoothLink:
     def poll_line(self):
         """Drain available UART bytes and return one complete line (str) or None.
 
-        Partial chunks are buffered internally until '\\n' arrives.
+        Partial chunks are buffered internally until '\\n' arrives. Lines longer
+        than `max_line_len` are discarded to bound RAM usage.
         """
         if self._uart.any():
             chunk = self._uart.read()
             if chunk:
                 self._rx_buf.extend(chunk)
                 if len(self._rx_buf) > self._max_line_len and b"\n" not in self._rx_buf:
-                    # Drop oversized garbage line to bound RAM usage
-                    self._rx_buf = bytearray()
+                    self._rx_buf[:] = b""
                     return None
 
-        nl_idx = self._rx_buf.find(b"\n")
-        if nl_idx == -1:
-            return None
+        while True:
+            nl_idx = self._rx_buf.find(b"\n")
+            if nl_idx == -1:
+                return None
 
-        raw_line = bytes(self._rx_buf[:nl_idx])
-        self._rx_buf = bytearray(self._rx_buf[nl_idx + 1 :])
-        try:
-            return raw_line.decode("utf-8").strip()
-        except UnicodeError:
-            return None
+            raw_line = bytes(self._rx_buf[:nl_idx])
+            del self._rx_buf[: nl_idx + 1]
+
+            if nl_idx > self._max_line_len:
+                # Discard oversized line and continue checking any queued valid line
+                continue
+
+            try:
+                return raw_line.decode("utf-8").strip()
+            except UnicodeError:
+                continue
 
     async def readline_async(self, poll_ms=10):
         """Cooperatively wait for the next complete UTF-8 line."""

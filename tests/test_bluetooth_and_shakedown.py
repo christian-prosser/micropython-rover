@@ -1,7 +1,8 @@
-"""Host-side unit tests for bluetooth.py, shakedown.py, and rover.py."""
+"""Host-side unit tests for BluetoothLink, shakedown.py, and Rover."""
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import sys
 import unittest
@@ -21,15 +22,20 @@ class TestBluetoothLink(unittest.TestCase):
         sys.modules.pop("lib.bluetooth", None)
         self.bt_mod = importlib.import_module("lib.bluetooth")
         self.uart = FakeUART(2, 9600)
-        self.link = self.bt_mod.BluetoothLink(uart=self.uart)
+        self.link = self.bt_mod.BluetoothLink(self.uart)
 
     def test_poll_line_reassembles_partial_chunks(self):
         self.uart.feed_rx(b"DRIVE ")
         self.assertIsNone(self.link.poll_line())
-        self.uart.feed_rx(b"50 -20\r\nPING\n")
-        self.assertEqual(self.link.poll_line(), "DRIVE 50 -20")
+        self.uart.feed_rx(b"0.5 -0.2\r\nPING\n")
+        self.assertEqual(self.link.poll_line(), "DRIVE 0.5 -0.2")
         self.assertEqual(self.link.poll_line(), "PING")
         self.assertIsNone(self.link.poll_line())
+
+    def test_readline_async_reads_line(self):
+        self.uart.feed_rx(b"HELLO\n")
+        line = asyncio.run(self.link.readline_async(poll_ms=5))
+        self.assertEqual(line, "HELLO")
 
     def test_send_line_and_telemetry(self):
         self.link.send_line("OK")
@@ -37,44 +43,19 @@ class TestBluetoothLink(unittest.TestCase):
         self.assertEqual(self.uart.tx_log[0], b"OK\n")
         self.assertEqual(self.uart.tx_log[1], b"IMU ax=-0.500 gz=1.235 id=7\n")
 
-    def test_oversized_unterminated_line_is_dropped(self):
-        small = self.bt_mod.BluetoothLink(uart=self.uart, max_line_len=16)
+    def test_oversized_lines_are_dropped_even_with_newline(self):
+        small = self.bt_mod.BluetoothLink(self.uart, max_line_len=16)
+        # Unterminated overflow
         self.uart.feed_rx(b"x" * 32)
         self.assertIsNone(small.poll_line())
-        self.uart.feed_rx(b"HELLO\n")
+        # Terminated overflow followed by valid line in same burst
+        self.uart.feed_rx(b"y" * 24 + b"\nHELLO\n")
         self.assertEqual(small.poll_line(), "HELLO")
 
 
 class TestShakedownAndRover(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
-        # Add pyb.LED and pyb.Switch fakes for rover/shakedown
-        pyb_mod = sys.modules["pyb"]
-
-        class FakeLED:
-            def __init__(self, idx):
-                self.idx = idx
-                self.state = False
-
-            def on(self):
-                self.state = True
-
-            def off(self):
-                self.state = False
-
-            def toggle(self):
-                self.state = not self.state
-
-        class FakeSwitch:
-            def __init__(self):
-                self.cb = None
-
-            def callback(self, fn):
-                self.cb = fn
-
-        pyb_mod.LED = FakeLED  # type: ignore[attr-defined]
-        pyb_mod.Switch = FakeSwitch  # type: ignore[attr-defined]
-
         for name in ("rover", "shakedown", "config"):
             sys.modules.pop(name, None)
 

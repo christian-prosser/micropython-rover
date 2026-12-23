@@ -1,7 +1,5 @@
 """Safe angle-clamped servo wrapper and pan/tilt helper for Pyboard servo headers."""
 
-import time
-
 import pyb
 
 
@@ -27,7 +25,8 @@ class SafeServo:
         self.center_angle = self._clamp(center_angle)
         self.invert = bool(invert)
         self._servo = pyb.Servo(servo_id)
-        self._logical_angle = self.center_angle
+        # Unknown until first commanded so we never lie about physical horn position
+        self._logical_angle = None
 
     def _clamp(self, deg):
         if deg < self.min_angle:
@@ -37,7 +36,7 @@ class SafeServo:
         return deg
 
     def angle(self, deg=None, time_ms=0):
-        """Get current logical angle, or move to `deg` (clamped to safe limits).
+        """Get last commanded logical angle (`None` if uncommanded/released), or move to `deg`.
 
         `time_ms` uses Pyboard's hardware-interpolated servo transition duration.
         """
@@ -57,8 +56,33 @@ class SafeServo:
         """Move servo to its configured center angle."""
         return self.angle(self.center_angle, time_ms=time_ms)
 
-    def sweep(self, start_deg, end_deg, step_deg=15, settle_ms=150):
-        """Step through clamped angles from `start_deg` to `end_deg`, yielding each angle."""
+    def release(self):
+        """Stop PWM pulses so the servo relaxes instead of buzzing/drawing holding current."""
+        self._servo.pulse_width(0)
+        self._logical_angle = None
+
+    def calibrate(
+        self,
+        pulse_min,
+        pulse_max,
+        pulse_centre,
+        pulse_angle_90=None,
+        pulse_speed_100=None,
+    ):
+        """Pass pulse-width timing calibration (in microseconds) to `pyb.Servo.calibration`."""
+        if pulse_angle_90 is not None and pulse_speed_100 is not None:
+            self._servo.calibration(
+                pulse_min, pulse_max, pulse_centre, pulse_angle_90, pulse_speed_100
+            )
+        else:
+            self._servo.calibration(pulse_min, pulse_max, pulse_centre)
+
+    def sweep_angles(self, start_deg, end_deg, step_deg=15):
+        """Pure, non-blocking generator yielding clamped angles from `start_deg` to `end_deg`.
+
+        Usable from both synchronous scripts (`time.sleep_ms`) and `asyncio` loops
+        (`await asyncio.sleep_ms`) without coupling sleep mechanics into the driver.
+        """
         if step_deg <= 0:
             raise ValueError("step_deg must be > 0")
         start = self._clamp(start_deg)
@@ -67,10 +91,7 @@ class SafeServo:
 
         current = start
         while True:
-            applied = self.angle(current)
-            if settle_ms > 0:
-                time.sleep_ms(settle_ms)
-            yield applied
+            yield current
             if current == end:
                 break
             nxt = current + step
@@ -96,3 +117,8 @@ class PanTilt:
     def center(self, time_ms=0):
         """Return both axes to their center positions."""
         return (self.pan.center(time_ms=time_ms), self.tilt.center(time_ms=time_ms))
+
+    def release(self):
+        """Release PWM pulses on both servos."""
+        self.pan.release()
+        self.tilt.release()

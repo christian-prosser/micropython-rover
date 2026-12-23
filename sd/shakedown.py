@@ -106,7 +106,7 @@ def test_ultrasonic(count=10, samples=3):
         cooldown_ms=config.ULTRASONIC_COOLDOWN_MS,
     )
     for i in range(count):
-        cm = sonar.distance_in_cm(samples=samples)
+        cm = sonar.distance_cm(samples=samples)
         if cm is None:
             print("[{}] timeout / out of range".format(i + 1))
         else:
@@ -173,21 +173,28 @@ def test_servos(span_deg=20, step_deg=10):
     time.sleep_ms(300)
 
     print("Sweeping pan servo +/-{} deg...".format(span_deg))
-    for deg in pan.sweep(-span_deg, span_deg, step_deg=step_deg, settle_ms=250):
+    for deg in pan.sweep_angles(-span_deg, span_deg, step_deg=step_deg):
+        pan.angle(deg)
+        time.sleep_ms(250)
         print("  pan={} deg".format(deg))
     pan.center()
     time.sleep_ms(300)
 
     print("Sweeping tilt servo +/-{} deg...".format(span_deg))
-    for deg in tilt.sweep(-span_deg, span_deg, step_deg=step_deg, settle_ms=250):
+    for deg in tilt.sweep_angles(-span_deg, span_deg, step_deg=step_deg):
+        tilt.angle(deg)
+        time.sleep_ms(250)
         print("  tilt={} deg".format(deg))
     mount.center()
-    print("Servos centered.")
+    time.sleep_ms(300)
+    mount.release()
+    print("Servos centered and released.")
 
 
 def test_bluetooth(duration_s=15):
     """Send a greeting over HC-05 UART and echo back incoming lines for `duration_s`."""
-    bt = BluetoothLink(uart_id=config.BT_UART_ID, baudrate=config.BT_BAUDRATE)
+    uart = machine.UART(config.BT_UART_ID, config.BT_BAUDRATE)
+    bt = BluetoothLink(uart)
     bt.send_line("ROVER READY")
     print(
         "HC-05 UART {} at {} baud: echoing lines for {}s...".format(
