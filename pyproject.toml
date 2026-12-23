@@ -5,7 +5,7 @@ description = "MicroPython rover firmware for Pyboard (STM32F405)"
 readme = "README.md"
 requires-python = ">=3.11"
 # Host-side tooling lives in [dependency-groups].dev;
-# device code runs on MicroPython (see flash/ and sd/).
+# device code runs on MicroPython from internal /flash (see src/).
 dependencies = []
 
 [dependency-groups]
@@ -32,22 +32,17 @@ known-first-party = [
     "rover",
     "shakedown",
     "lib",
-    "motor_driver",
-    "bmp180",
-    "mpu9150",
-    "ultrasonic",
-    "servo",
-    "bluetooth",
     "tests",
 ]
 
 [tool.pyright]
-include = ["flash", "sd"]
+include = ["src"]
 exclude = ["**/__pycache__", ".venv", "typings", "ref"]
 ignore = ["typings"]
 stubPath = "typings"
 typeshedPath = "typings"
-extraPaths = ["typings", "sd", "sd/lib"]
+# Keep only `src` (not `src/lib`) so imports stay strictly `from lib.<module> import ...`
+extraPaths = ["typings", "src"]
 typeCheckingMode = "standard"
 pythonPlatform = "Linux"
 reportMissingModuleSource = "none"

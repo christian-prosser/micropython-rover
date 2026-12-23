@@ -3,38 +3,39 @@
 This repository contains MicroPython firmware for a Pyboard-based wheeled rover.
 
 > **TODO (Hardware Verification):** Confirm the silkscreen on the physical board (`PYBv1.0` vs `PYBv1.1`) before flashing firmware.
-> - `PYBv1.0` uses an 8 MHz HSE crystal (`PYBV10` `.dfu`).
-> - `PYBv1.1` uses a 12 MHz HSE crystal (`PYBV11` `.dfu`).
+> - `PYBv1.0` uses an 8 MHz HSE crystal (`PYBV10` `.dfu`, ~95 KB internal flash).
+> - `PYBv1.1` uses a 12 MHz HSE crystal (`PYBV11` `.dfu`, ~112 KB internal flash).
 > - Currently assumed: **Pyboard v1.1 (`PYBV11`)** targeting **MicroPython v1.29.0**.
 
 ---
 
 ## Hardware & Pin Map
 
-Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `sd/lib/motor_driver.py`:
+Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `src/config.py`:
 
 | Peripheral | Interface | Pyboard Pins | Notes |
 | --- | --- | --- | --- |
-| **TB6612FNG Dual Motor Driver** | GPIO + PWM | `STBY=X17`, `AIN1=Y6`, `AIN2=Y5`, `PWMA=Y7` (TIM12 CH1), `BIN1=X11`, `BIN2=X12`, `PWMB=Y8` (TIM12 CH2) | 3.7V LiPo drives VM/motors; logic on 3.3V |
+| **TB6612FNG Dual Motor Driver** | GPIO + PWM (20 kHz) | `STBY=X17`, `AIN1=Y6`, `AIN2=Y5`, `PWMA=Y7` (TIM12 CH1), `BIN1=X11`, `BIN2=X12`, `PWMB=Y8` (TIM12 CH2) | 3.7V LiPo drives VM/motors; logic on 3.3V |
 | **BMP180 Barometer / Temp** | I2C Bus 1 (`X`) | `SCL=X9`, `SDA=X10` | 3.3V power, I2C addr `0x77` (119) |
 | **MPU-9150 9-DOF IMU** | I2C Bus 2 (`Y`) | `SCL=Y9`, `SDA=Y10` | 3.3V power, MPU addr `0x68` (104), Mag addr `0x0C` (12) |
-| **SRF04 / HC-SR04 Ultrasonic** | GPIO | `TRIG=Y3`, `ECHO=Y4` | VCC on `VIN` (5V); avoid `X5`/`X6` for echo without series resistor |
-| **HC-05 Bluetooth Serial** | UART 2 | `TX=X3` (to HC-05 RXD), `RX=X4` (to HC-05 TXD) | Verify voltage divider / 3.3V tolerance on breakout |
+| **SRF04 / HC-SR04 Ultrasonic** | GPIO | `TRIG=Y3`, `ECHO=Y4` | VCC on `VIN` (5V); `Y4` is 5V-tolerant; avoid `X5`/`X6` |
+| **HC-05 Bluetooth Serial** | UART 2 | `TX=X3` (to HC-05 RXD), `RX=X4` (to HC-05 TXD) | Verify VCC rating (`3V3` vs `VIN`) on breakout |
 | **Servos 1 & 2** | Servo headers | `Servo(1)=X1`, `Servo(2)=X2` | Powered from `VIN` |
 | **Onboard LEDs & USR Switch** | Built-in | `pyb.LED(1..4)`, `pyb.Switch()` | Available on all Pyboard v1.x |
-| **MicroSD Card** | SD slot | `/sd` | Holds `main.py`, `rover.py`, and `lib/` |
+| **Internal Flash & Optional SD** | `/flash` (code), `/sd` (logs) | Built-in flash (~112 KB) | Deploy `src/` to `/flash`; add `/flash/SKIPSD` if SD card is inserted for logging |
 
 ---
 
 ## Repository Layout
 
 - `HARDWARE_TODO.md` — Open hardware questions, wiring safety checks, and bring-up calibration checklist.
-- `flash/boot.py` — Runs on boot from internal flash (`/flash`). Configures `sys.path` and USB mode.
-- `sd/config.py` — Single source of truth for pin assignments, I2C buses, motor calibration, servo limits, and UART settings.
-- `sd/main.py` — Entry point run automatically after `boot.py`.
-- `sd/rover.py` — Top-level `Rover` controller (lazy-initialized; no hardware side effects on import).
-- `sd/shakedown.py` — Interactive per-component REPL diagnostics (`scan_i2c`, `test_motors`, `test_ultrasonic`, `test_bmp180`, `test_mpu9150`, `test_servos`, `test_bluetooth`).
-- `sd/lib/` — Hardware drivers (`motor_driver.py`, `bmp180.py`, `mpu9150.py`, `ultrasonic.py`, `servo.py`, `bluetooth.py`).
+- `src/` — All device firmware deployed to `/flash/` (~112 KB limit on PYBv1.1; see `src/boot.py` for escalation options: `.mpy` via `mpy-cross`, frozen modules, or `/sd` boot).
+  - `src/boot.py` — Minimal Pyboard boot script.
+  - `src/main.py` — Entry point run automatically after `boot.py`.
+  - `src/config.py` — Single source of truth for pin assignments, I2C buses, motor calibration, servo limits, and UART settings.
+  - `src/rover.py` — Lazy-initialized `Rover` hardware container and top-level controller (zero hardware side effects on import or `Rover()` construction).
+  - `src/shakedown.py` — Interactive per-component REPL diagnostics (`scan_i2c`, `test_leds`, `test_motors`, `test_ultrasonic`, `test_bmp180`, `test_mpu9150`, `test_servos`, `test_bluetooth`).
+  - `src/lib/` — Self-contained hardware drivers with explicit hardware injection (`motor_driver.py`, `bmp180.py`, `mpu9150.py`, `ultrasonic.py`, `servo.py`, `bluetooth.py`).
 - `tests/` — Host-side CPython `unittest` suite using lightweight MicroPython fakes (`tests/fakes.py`).
 - `diagrams/` — Fritzing source (`.fzz`) and rendered breadboard wiring diagram (`.png`).
 - `ref/` — Historical reference scripts and C snippets (excluded from linting/typechecking).
@@ -44,25 +45,29 @@ Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `sd/lib/moto
 
 ## MicroPython API & Coding Guidelines
 
-When writing or reviewing code in `flash/` and `sd/`:
+When writing or reviewing code in `src/`:
 
 1. **Check the installed stubs in `typings/`** whenever you need exact signatures, constants, or docstrings for `machine`, `pyb`, `micropython`, `time`, `asyncio`, `struct`, etc. They match MicroPython **v1.29.0** for `stm32` / `PYBV11`.
-2. **Prefer modern portable MicroPython APIs** over legacy `pyb` APIs:
-   - Use `machine.Pin`, `machine.I2C`, `machine.PWM` (supported on STM32 since v1.28), `machine.UART`, `machine.time_pulse_us` over `pyb.I2C` or raw busy-wait timer loops.
-   - Use `time.sleep_ms()`, `time.sleep_us()`, `time.ticks_ms()`, `time.ticks_diff()` instead of `pyb.delay()` / `pyb.millis()` / `pyb.udelay()`.
-   - Keep `pyb.LED`, `pyb.Switch`, `pyb.Servo`, `pyb.usb_mode`, and `pyb.Timer` where Pyboard-specific hardware helpers are clearer.
-3. **Hard-IRQ safety**:
+2. **Keep drivers pure and injected**:
+   - Generic drivers in `src/lib/` take pre-constructed `machine.I2C`, `machine.UART`, or pin arguments — never hardcode rover pinouts or bus IDs inside `src/lib/`.
+   - Centralize all pins/calibration in `src/config.py` and hardware assembly in `src/rover.py`.
+3. **Prefer modern portable MicroPython APIs** over legacy `pyb` APIs:
+   - Use `machine.Pin`, `machine.I2C`, `machine.PWM` (supported on STM32 since v1.28), `machine.UART`, `machine.time_pulse_us`.
+   - Use `time.sleep_ms()`, `time.sleep_us()`, `time.ticks_ms()`, `time.ticks_diff()`.
+   - Keep `pyb.LED`, `pyb.Switch`, `pyb.Servo`, `pyb.usb_mode`, and `pyb.SDCard` where Pyboard-specific hardware helpers are clearer.
+4. **Hard-IRQ safety**:
    - Never allocate heap memory, call blocking delays, or do I2C/UART I/O inside `pyb.Switch.callback`, `Pin.irq`, or `Timer` callbacks — doing so raises `MemoryError` or deadlocks.
-   - Defer work using `micropython.schedule()` or handle button/sensor events cooperatively with `asyncio`.
-4. **Concurrency**:
-   - Use MicroPython's built-in `asyncio` (not `uasyncio`) for running motors, sensor polling, LED animations, and Bluetooth command loops concurrently.
-5. **Memory & CPython differences**:
+   - Defer work using `micropython.schedule()` or handle events cooperatively with `asyncio`.
+5. **Concurrency**:
+   - Use MicroPython's built-in `asyncio` (not `uasyncio`) for concurrent motor, sensor, and Bluetooth loops. Keep low-level actuator methods non-blocking.
+6. **Memory, Flash Budget & CPython differences**:
    - Do not import CPython-only standard library modules (e.g., `typing`, `dataclasses`, `pathlib`, `enum`, `threading`).
    - Use `micropython.const()` for compile-time integer constants.
-   - Pre-allocate `bytearray` buffers and use `readinto`/`mem_read`/`readfrom_mem_into` in tight sensor loops.
+   - Pre-allocate `bytearray` buffers and use `readfrom_mem_into` / in-place buffer slicing in tight sensor/UART loops.
    - `struct.unpack` enforces exact buffer lengths — use `buf[0]` or `'B'`/`'b'` for 1-byte values, never `'h'`/`'H'`.
-6. **Imports that work both on-device and via `mpremote mount sd`**:
-   - Keep `sd/lib` on `sys.path` or import explicitly from `lib.<module>` so code works identically whether booted from `/sd` or mounted at `/remote` via `mpremote mount sd`.
+   - Mind the ~112 KB internal `/flash` limit (see `src/boot.py` for `.mpy` / frozen / `/sd` escalation paths).
+7. **Strict package imports (`from lib.<module> import ...`)**:
+   - Never add `src/lib` to `sys.path` (avoids double-importing modules under two names). Always import drivers as `from lib.<module> import ...` so code works identically on `/flash` and via `mpremote mount src`.
 
 ---
 
@@ -75,18 +80,17 @@ uv sync
 # Install/update MicroPython v1.29.0 PYBv1.1 type stubs into typings/
 uv pip install -U micropython-stm32-pybv11-stubs --target typings
 
-# Run host-side unit tests, lint, and static typecheck
-uv run python -m unittest discover -s tests -v
-uv run ruff check flash sd tests
+# Run host-side unit tests (-B avoids creating CPython __pycache__ in src/), lint, and typecheck
+uv run python -B -m unittest discover -s tests -v
+uv run ruff check src tests
 uv run pyright
 
-# Live-run local sd/ on the Pyboard over USB serial (no file copying!)
-uv run mpremote mount sd + exec "import main"
+# Live-run local src/ on the Pyboard over USB serial (no file copying!)
+uv run mpremote mount src + exec "import main"
 
 # Interactive REPL (Ctrl-] to exit)
 uv run mpremote repl
 
-# Deploy files to board storage
-uv run mpremote fs cp flash/boot.py :/flash/boot.py
-uv run mpremote fs cp -r sd/. :/sd/
+# Deploy files to board internal flash
+uv run mpremote fs cp -r src/. :/flash/
 ```

@@ -51,34 +51,49 @@ uv pip install -U micropython-stm32-pybv11-stubs --target typings
 
 ---
 
+## Deployment & Storage Architecture (`/flash` vs `/sd`)
+
+All device code lives in `src/` and deploys to **internal flash (`/flash`)** so bumpy rover movement cannot unseat a microSD card mid-run.
+
+* **Internal flash budget:** PYBv1.1 has **~112 KB** usable filesystem space (~95 KB on PYBv1.0). Check free space on-device anytime:
+  ```powershell
+  uv run mpremote exec "import os; s = os.statvfs('/flash'); print(s[0] * s[3], 'bytes free of', s[0] * s[2])"
+  ```
+* **If the codebase approaches the flash limit** (in order of preference):
+  1. Precompile `src/lib/*.py` to `.mpy` bytecode with `mpy-cross` (~50% smaller, faster imports, lower RAM).
+  2. Freeze stable drivers into a custom STM32 MicroPython firmware build.
+  3. Switch boot to microSD by removing `/flash/SKIPSD` and deploying `src/` to `:/sd/`.
+* **Optional microSD for data/SLAM logging:** If you keep an SD card inserted for logs or maps, create an empty `/flash/SKIPSD` file so the Pyboard still boots `/flash/boot.py` → `/flash/main.py`, and mount `/sd` on demand in Python (`os.mount(pyb.SDCard(), "/sd")`).
+
+---
+
 ## Development Workflow (`mpremote`)
 
 All common actions are also available as VS Code / Antigravity tasks (`.vscode/tasks.json`).
 
 ```powershell
-# Live-run local sd/ directly over USB serial (no copying files to the board!)
-uv run mpremote mount sd + exec "import main"
+# Live-run local src/ directly over USB serial (no copying files to the board!)
+uv run mpremote mount src + exec "import main"
 
 # Open interactive REPL (press Ctrl-] to exit)
 uv run mpremote repl
 
-# Mount sd/ and drop into an interactive REPL for quick testing
-uv run mpremote mount sd + repl
+# Mount src/ and drop into an interactive REPL for shakedown testing
+uv run mpremote mount src + repl
 
-# Deploy files to the board's flash and SD card
-uv run mpremote fs cp flash/boot.py :/flash/boot.py
-uv run mpremote fs cp -r sd/. :/sd/
+# Deploy src/ to the Pyboard's internal flash
+uv run mpremote fs cp -r src/. :/flash/
 
 # Install MicroPython packages from micropython-lib
 uv run mpremote mip install <package>
 
-# Run host-side unit tests, lint, and static typecheck
-uv run python -m unittest discover -s tests -v
-uv run ruff check flash sd tests
+# Run host-side unit tests (-B avoids creating CPython __pycache__ in src/), lint, and typecheck
+uv run python -B -m unittest discover -s tests -v
+uv run ruff check src tests
 uv run pyright
 ```
 
-> **Tip:** Avoid editing files over the Pyboard's USB Mass Storage drive (`D:/`) on Windows — concurrent host/MCU caching can corrupt the FAT filesystem. Once you're comfortable with `mpremote`, you can uncomment `pyb.usb_mode('VCP')` in `flash/boot.py` for serial-only USB.
+> **Tip:** Avoid editing files over the Pyboard's USB Mass Storage drive (`D:/`) on Windows — concurrent host/MCU caching can corrupt the FAT filesystem. Once you're comfortable with `mpremote`, you can uncomment `pyb.usb_mode("VCP")` in `src/boot.py` for serial-only USB.
 
 ---
 
@@ -86,7 +101,7 @@ uv run pyright
 
 | Peripheral | Interface | Pyboard Pins |
 | --- | --- | --- |
-| SparkFun TB6612FNG Dual Motor Driver | GPIO + TIM12 PWM | `STBY=X17`, `AIN1=Y6`, `AIN2=Y5`, `PWMA=Y7`, `BIN1=X11`, `BIN2=X12`, `PWMB=Y8` |
+| SparkFun TB6612FNG Dual Motor Driver | GPIO + PWM (20 kHz) | `STBY=X17`, `AIN1=Y6`, `AIN2=Y5`, `PWMA=Y7`, `BIN1=X11`, `BIN2=X12`, `PWMB=Y8` |
 | BMP180 Barometer / Temp | I2C Bus 1 (`X`) | `SCL=X9`, `SDA=X10` |
 | MPU-9150 9-DOF IMU | I2C Bus 2 (`Y`) | `SCL=Y9`, `SDA=Y10` |
 | SRF04 / HC-SR04 Ultrasonic | GPIO | `TRIG=Y3`, `ECHO=Y4` |

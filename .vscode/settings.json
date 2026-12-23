@@ -6,8 +6,7 @@
     ],
     "python.analysis.extraPaths": [
         "${workspaceFolder}/typings",
-        "${workspaceFolder}/sd",
-        "${workspaceFolder}/sd/lib"
+        "${workspaceFolder}/src"
     ],
     "python.analysis.diagnosticSeverityOverrides": {
         "reportMissingModuleSource": "none"

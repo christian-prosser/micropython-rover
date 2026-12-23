@@ -1,7 +1,7 @@
 """Interactive per-component hardware shakedown utilities.
 
 Import from REPL without triggering any hardware side effects:
-    uv run mpremote mount sd + repl
+    uv run mpremote mount src + repl
     >>> import shakedown
     >>> shakedown.scan_i2c()
     >>> shakedown.test_motors()
@@ -9,16 +9,8 @@ Import from REPL without triggering any hardware side effects:
 
 import time
 
-import machine
-import pyb
-
 import config
-from lib.bluetooth import BluetoothLink
-from lib.bmp180 import BMP180
-from lib.motor_driver import TB6612FNG
-from lib.mpu9150 import MPU9150
-from lib.servo import PanTilt, SafeServo
-from lib.ultrasonic import Ultrasonic
+from rover import Rover
 
 _KNOWN_I2C_DEVICES = {
     0x0C: "AK8975 Magnetometer (MPU-9150)",
@@ -28,14 +20,14 @@ _KNOWN_I2C_DEVICES = {
 }
 
 
-def scan_i2c():
+def scan_i2c(rover=None):
     """Scan I2C bus 1 (X: X9/X10) and bus 2 (Y: Y9/Y10) and report devices."""
+    r = rover if rover is not None else Rover()
     results = {}
-    for bus_id, label in (
-        (config.I2C_BMP180_BUS, "X (X9/X10)"),
-        (config.I2C_IMU_BUS, "Y (Y9/Y10)"),
+    for bus_id, label, i2c in (
+        (config.I2C_BMP180_BUS, "X (X9/X10)", r.i2c_baro),
+        (config.I2C_IMU_BUS, "Y (Y9/Y10)", r.i2c_imu),
     ):
-        i2c = machine.I2C(bus_id, freq=config.I2C_FREQ)
         addrs = i2c.scan()
         results[bus_id] = addrs
         print("I2C bus {} [{}]: {}".format(bus_id, label, [hex(a) for a in addrs]))
@@ -45,38 +37,31 @@ def scan_i2c():
     return results
 
 
-def test_leds(cycles=3, delay_ms=60):
+def test_leds(cycles=3, delay_ms=60, rover=None):
     """Chase onboard Pyboard LEDs 1..4."""
-    leds = [pyb.LED(i) for i in range(1, 5)]
+    r = rover if rover is not None else Rover()
     try:
         for _ in range(cycles):
-            for led in leds:
+            for led in r.leds:
                 led.on()
                 time.sleep_ms(delay_ms)
                 led.off()
-            for led in reversed(leds):
+            for led in reversed(r.leds):
                 led.on()
                 time.sleep_ms(delay_ms)
                 led.off()
     finally:
-        for led in leds:
-            led.off()
+        r.all_leds_off()
 
 
-def test_motors(speed=0.5, duration_ms=1000):
+def test_motors(speed=0.5, duration_ms=1000, rover=None):
     """Exercise Motor A, Motor B, and both together. Lift wheels off desk first!
 
     `speed` is normalized in (0.0, 1.0].
     """
     print("Motor shakedown at {:.0f}% duty (lift rover wheels off surface!)".format(speed * 100))
-    with TB6612FNG(
-        stby=config.MOTOR_STBY,
-        a=config.MOTOR_A_PINS,
-        b=config.MOTOR_B_PINS,
-        pwm_freq=config.MOTOR_PWM_FREQ,
-        invert_a=config.MOTOR_A_INVERT,
-        invert_b=config.MOTOR_B_INVERT,
-    ) as driver:
+    r = rover if rover is not None else Rover()
+    with r.motors as driver:
         for label, channels, spd in (
             ("Motor A CW (+)", (driver.motor_a,), speed),
             ("Motor A CCW (-)", (driver.motor_a,), -speed),
@@ -97,14 +82,10 @@ def test_motors(speed=0.5, duration_ms=1000):
     print("Motors in standby.")
 
 
-def test_ultrasonic(count=10, samples=3):
+def test_ultrasonic(count=10, samples=3, rover=None):
     """Take `count` median-filtered distance readings from SRF04/HC-SR04."""
-    sonar = Ultrasonic(
-        config.ULTRASONIC_TRIG,
-        config.ULTRASONIC_ECHO,
-        timeout_us=config.ULTRASONIC_TIMEOUT_US,
-        cooldown_ms=config.ULTRASONIC_COOLDOWN_MS,
-    )
+    r = rover if rover is not None else Rover()
+    sonar = r.sonar
     for i in range(count):
         cm = sonar.distance_cm(samples=samples)
         if cm is None:
@@ -113,10 +94,10 @@ def test_ultrasonic(count=10, samples=3):
             print("[{}] {:.1f} cm".format(i + 1, cm))
 
 
-def test_bmp180(count=5, delay_ms=500):
+def test_bmp180(count=5, delay_ms=500, rover=None):
     """Read chip ID, temperature, pressure, and estimated altitude from BMP180."""
-    i2c = machine.I2C(config.I2C_BMP180_BUS, freq=config.I2C_FREQ)
-    bmp = BMP180(i2c)
+    r = rover if rover is not None else Rover()
+    bmp = r.baro
     print("BMP180 chip_id=0x{:02x}".format(bmp.chip_id))
     for i in range(count):
         temp_c, pressure_pa = bmp.read()
@@ -129,10 +110,10 @@ def test_bmp180(count=5, delay_ms=500):
         time.sleep_ms(delay_ms)
 
 
-def test_mpu9150(count=10, delay_ms=250, calibrate=True):
+def test_mpu9150(count=10, delay_ms=250, calibrate=True, rover=None):
     """Read MPU-9150 accel, gyro, temperature, and AK8975 magnetometer."""
-    i2c = machine.I2C(config.I2C_IMU_BUS, freq=config.I2C_FREQ)
-    imu = MPU9150(i2c)
+    r = rover if rover is not None else Rover()
+    imu = r.imu
     print("MPU-9150 chip_id=0x{:02x}, mag_corr={}".format(imu.chip_id, imu.mag_correction))
     if calibrate:
         print("Keep rover still: calibrating gyro bias...")
@@ -154,47 +135,38 @@ def test_mpu9150(count=10, delay_ms=250, calibrate=True):
         time.sleep_ms(delay_ms)
 
 
-def test_servos(span_deg=20, step_deg=10):
+def test_servos(span_deg=20, step_deg=10, rover=None):
     """Gently sweep pan and tilt servos within a conservative +/- `span_deg` window."""
-    pan = SafeServo(
-        config.SERVO_PAN_ID,
-        min_angle=config.SERVO_PAN_MIN,
-        max_angle=config.SERVO_PAN_MAX,
-        center_angle=config.SERVO_PAN_CENTER,
-    )
-    tilt = SafeServo(
-        config.SERVO_TILT_ID,
-        min_angle=config.SERVO_TILT_MIN,
-        max_angle=config.SERVO_TILT_MAX,
-        center_angle=config.SERVO_TILT_CENTER,
-    )
-    mount = PanTilt(pan, tilt)
-    mount.center()
-    time.sleep_ms(300)
+    r = rover if rover is not None else Rover()
+    mount = r.mount
+    try:
+        mount.center()
+        time.sleep_ms(300)
 
-    print("Sweeping pan servo +/-{} deg...".format(span_deg))
-    for deg in pan.sweep_angles(-span_deg, span_deg, step_deg=step_deg):
-        pan.angle(deg)
-        time.sleep_ms(250)
-        print("  pan={} deg".format(deg))
-    pan.center()
-    time.sleep_ms(300)
+        print("Sweeping pan servo +/-{} deg...".format(span_deg))
+        for deg in mount.pan.sweep_angles(-span_deg, span_deg, step_deg=step_deg):
+            mount.pan.angle(deg)
+            time.sleep_ms(250)
+            print("  pan={} deg".format(deg))
+        mount.pan.center()
+        time.sleep_ms(300)
 
-    print("Sweeping tilt servo +/-{} deg...".format(span_deg))
-    for deg in tilt.sweep_angles(-span_deg, span_deg, step_deg=step_deg):
-        tilt.angle(deg)
-        time.sleep_ms(250)
-        print("  tilt={} deg".format(deg))
-    mount.center()
-    time.sleep_ms(300)
-    mount.release()
+        print("Sweeping tilt servo +/-{} deg...".format(span_deg))
+        for deg in mount.tilt.sweep_angles(-span_deg, span_deg, step_deg=step_deg):
+            mount.tilt.angle(deg)
+            time.sleep_ms(250)
+            print("  tilt={} deg".format(deg))
+        mount.center()
+        time.sleep_ms(300)
+    finally:
+        mount.release()
     print("Servos centered and released.")
 
 
-def test_bluetooth(duration_s=15):
+def test_bluetooth(duration_s=15, rover=None):
     """Send a greeting over HC-05 UART and echo back incoming lines for `duration_s`."""
-    uart = machine.UART(config.BT_UART_ID, config.BT_BAUDRATE)
-    bt = BluetoothLink(uart)
+    r = rover if rover is not None else Rover()
+    bt = r.bt
     bt.send_line("ROVER READY")
     print(
         "HC-05 UART {} at {} baud: echoing lines for {}s...".format(

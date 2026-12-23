@@ -12,9 +12,9 @@ from pathlib import Path
 from tests.fakes import FakeI2C, install_fakes
 
 ROOT = Path(__file__).resolve().parents[1]
-SD_DIR = str(ROOT / "sd")
-if SD_DIR not in sys.path:
-    sys.path.insert(0, SD_DIR)
+SRC_DIR = str(ROOT / "src")
+if SRC_DIR not in sys.path:
+    sys.path.insert(0, SRC_DIR)
 
 
 class TestBMP180(unittest.TestCase):

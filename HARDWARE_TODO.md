@@ -14,7 +14,10 @@ Checklist of open hardware questions, wiring checks, and calibrations to verify 
   ```powershell
   uv run mpremote exec "import sys; print(sys.implementation)"
   ```
-- [ ] **Decide on USB mode**: Once `mpremote` is working reliably, consider uncommenting `pyb.usb_mode("VCP")` in `flash/boot.py` to disable USB Mass Storage (`D:/`) and prevent Windows/Pyboard FAT corruption.
+- [ ] **Decide on USB mode & microSD logging (`SKIPSD`)**:
+  - Firmware deploys from `src/` to internal `/flash/` (~112 KB usable on PYBv1.1; ~95 KB on PYBv1.0 — see `src/boot.py` for `.mpy` / frozen / `/sd` escalation options if we ever approach that limit).
+  - If a microSD card is inserted on the board, Pyboard boots `/sd` instead of `/flash` unless an empty `/flash/SKIPSD` file exists! Either remove the SD card during bring-up or create `/flash/SKIPSD` (`uv run mpremote exec "open('/flash/SKIPSD','w').close()"`).
+  - Once `mpremote` is working reliably, consider uncommenting `pyb.usb_mode("VCP")` in `src/boot.py` to disable USB Mass Storage (`D:/`) and prevent Windows/Pyboard FAT corruption.
 
 ---
 
@@ -33,20 +36,20 @@ Checklist of open hardware questions, wiring checks, and calibrations to verify 
 
 ---
 
-## 3. Per-Component Shakedown & Calibration (`sd/config.py`)
+## 3. Per-Component Shakedown & Calibration (`src/config.py`)
 
 Run these live without copying files via:
 ```powershell
-uv run mpremote mount sd + repl
+uv run mpremote mount src + repl
 ```
-Then inside the REPL, `import shakedown` and run each check one at a time, updating `sd/config.py` with the measured values:
+Then inside the REPL, `import shakedown` and run each check one at a time, updating `src/config.py` with the measured values:
 
-### Motors (`TB6612FNG` — `sd/lib/motor_driver.py`)
+### Motors (`TB6612FNG` — `src/lib/motor_driver.py`)
 - [ ] **Verify `machine.PWM` on `Y7` / `Y8` at 20 kHz**: Run `shakedown.test_motors()` with wheels lifted off the desk! Confirm both motors spin smoothly without audible whine.
-- [ ] **Confirm left vs. right mapping**: Is `motor_a` the left wheel or right wheel? Toggle `MOTOR_SWAP_SIDES` in `sd/config.py` if swapped.
-- [ ] **Confirm forward polarity**: With `drive(0.5, 0.5)` (positive speed), do both wheels spin *forward*? Toggle `MOTOR_A_INVERT` / `MOTOR_B_INVERT` in `sd/config.py` as needed.
-- [ ] **Measure motor stall deadband**: Find the lowest normalized duty (`0.0..1.0`) where each wheel reliably starts turning on the floor under battery power (often `0.25`–`0.35` on 3.7V LiPo). Record `MOTOR_MIN_DUTY` in `sd/config.py`.
-- [ ] **Check straight-line trim**: Do both wheels run at the same speed at equal duty? If the rover drifts left/right, record `MOTOR_LEFT_TRIM` / `MOTOR_RIGHT_TRIM` in `sd/config.py`.
+- [ ] **Confirm left vs. right mapping**: Is `motor_a` the left wheel or right wheel? Toggle `MOTOR_SWAP_SIDES` in `src/config.py` if swapped.
+- [ ] **Confirm forward polarity**: With `drive(0.5, 0.5)` (positive speed), do both wheels spin *forward*? Toggle `MOTOR_A_INVERT` / `MOTOR_B_INVERT` in `src/config.py` as needed.
+- [ ] **Measure motor stall deadband**: Find the lowest normalized duty (`0.0..1.0`) where each wheel reliably starts turning on the floor under battery power (often `0.25`–`0.35` on 3.7V LiPo). Record `MOTOR_MIN_DUTY` in `src/config.py`.
+- [ ] **Check straight-line trim**: Do both wheels run at the same speed at equal duty? If the rover drifts left/right, record `MOTOR_LEFT_TRIM` / `MOTOR_RIGHT_TRIM` in `src/config.py`.
 
 ### I2C Buses (`BMP180` + `MPU-9150`)
 - [ ] **Scan both I2C buses**: Run `shakedown.scan_i2c()`.
@@ -65,7 +68,7 @@ Then inside the REPL, `import shakedown` and run each check one at a time, updat
 
 ### Servos (`X1`, `X2`)
 - [ ] **Determine safe mechanical limits**: Run `shakedown.test_servos()` carefully with narrow angles first (`-20°` to `+20°`), then expand to find actual safe `min_angle`, `max_angle`, and `center_angle` for `Servo(1)` (pan) and `Servo(2)` (tilt) without binding the mount!
-- [ ] **Record servo assignment**: Confirm which is pan (`X1` vs `X2`) and which is tilt, and update `sd/config.py`.
+- [ ] **Record servo assignment**: Confirm which is pan (`X1` vs `X2`) and which is tilt, and update `src/config.py`.
 
 ### Bluetooth (`HC-05` — UART 2 `X3`/`X4`)
 - [ ] **Verify baud rate & pairing**: Confirm default HC-05 data-mode baud rate (usually `9600`, sometimes `38400` or `115200`) and PIN (`1234` or `0000`).
