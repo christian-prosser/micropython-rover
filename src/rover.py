@@ -12,11 +12,12 @@ import micropython
 import pyb
 
 import config
-from lib.bluetooth import BluetoothLink
 from lib.bmp180 import BMP180
-from lib.motor_driver import TB6612FNG, DifferentialDrive
+from lib.drive import DifferentialDrive
 from lib.mpu9150 import MPU9150
-from lib.servo import PanTilt, SafeServo
+from lib.serial_link import SerialLink
+from lib.servo import BoundedServo, PanTilt
+from lib.tb6612fng import TB6612FNG
 from lib.ultrasonic import Ultrasonic
 
 
@@ -111,13 +112,13 @@ class Rover:
     @property
     def mount(self):
         if self._mount is None:
-            pan = SafeServo(
+            pan = BoundedServo(
                 config.SERVO_PAN_ID,
                 min_angle=config.SERVO_PAN_MIN,
                 max_angle=config.SERVO_PAN_MAX,
                 center_angle=config.SERVO_PAN_CENTER,
             )
-            tilt = SafeServo(
+            tilt = BoundedServo(
                 config.SERVO_TILT_ID,
                 min_angle=config.SERVO_TILT_MIN,
                 max_angle=config.SERVO_TILT_MAX,
@@ -130,7 +131,7 @@ class Rover:
     def bt(self):
         if self._bt is None:
             uart = machine.UART(config.BT_UART_ID, config.BT_BAUDRATE)
-            self._bt = BluetoothLink(uart)
+            self._bt = SerialLink(uart)
         return self._bt
 
     def safe_shutdown(self):

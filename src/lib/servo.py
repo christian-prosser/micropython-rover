@@ -3,7 +3,7 @@
 import pyb
 
 
-class SafeServo:
+class BoundedServo:
     """Wrapper around `pyb.Servo` that enforces mechanical angle limits.
 
     Prevents accidental commands from driving a servo past its physical stop.
@@ -102,7 +102,7 @@ class SafeServo:
 
 
 class PanTilt:
-    """Two-axis pan/tilt mount composed of two `SafeServo` instances."""
+    """Two-axis pan/tilt mount composed of two `BoundedServo` instances."""
 
     def __init__(self, pan_servo, tilt_servo):
         self.pan = pan_servo

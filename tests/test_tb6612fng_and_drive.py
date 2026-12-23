@@ -1,4 +1,4 @@
-"""Host-side unit tests for sd/lib/motor_driver.py."""
+"""Host-side unit tests for src/lib/tb6612fng.py and src/lib/drive.py."""
 
 from __future__ import annotations
 
@@ -18,8 +18,8 @@ if SRC_DIR not in sys.path:
 class TestTB6612FNG(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
-        sys.modules.pop("lib.motor_driver", None)
-        self.md = importlib.import_module("lib.motor_driver")
+        sys.modules.pop("lib.tb6612fng", None)
+        self.md = importlib.import_module("lib.tb6612fng")
         self.driver = self.md.TB6612FNG(
             stby="X17",
             a=("Y6", "Y5", "Y7"),
@@ -119,14 +119,16 @@ class TestTB6612FNG(unittest.TestCase):
 class TestDifferentialDrive(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
-        sys.modules.pop("lib.motor_driver", None)
-        self.md = importlib.import_module("lib.motor_driver")
+        sys.modules.pop("lib.tb6612fng", None)
+        sys.modules.pop("lib.drive", None)
+        self.md = importlib.import_module("lib.tb6612fng")
+        self.drv = importlib.import_module("lib.drive")
         self.driver = self.md.TB6612FNG(
             stby="X17",
             a=("Y6", "Y5", "Y7"),
             b=("X11", "X12", "Y8"),
         )
-        self.chassis = self.md.DifferentialDrive(
+        self.chassis = self.drv.DifferentialDrive(
             left=self.driver.motor_a,
             right=self.driver.motor_b,
             min_duty=0.3,
@@ -152,9 +154,9 @@ class TestDifferentialDrive(unittest.TestCase):
 
     def test_invalid_calibration_raises(self):
         with self.assertRaises(ValueError):
-            self.md.DifferentialDrive(self.driver.motor_a, self.driver.motor_b, min_duty=1.0)
+            self.drv.DifferentialDrive(self.driver.motor_a, self.driver.motor_b, min_duty=1.0)
         with self.assertRaises(ValueError):
-            self.md.DifferentialDrive(self.driver.motor_a, self.driver.motor_b, left_trim=0.0)
+            self.drv.DifferentialDrive(self.driver.motor_a, self.driver.motor_b, left_trim=0.0)
 
     def test_context_manager_calls_standby(self):
         with self.chassis:

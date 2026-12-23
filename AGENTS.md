@@ -35,7 +35,7 @@ Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `src/config.
   - `src/config.py` — Single source of truth for pin assignments, I2C buses, motor calibration, servo limits, and UART settings.
   - `src/rover.py` — Lazy-initialized `Rover` hardware container and top-level controller (zero hardware side effects on import or `Rover()` construction).
   - `src/shakedown.py` — Interactive per-component REPL diagnostics (`scan_i2c`, `test_leds`, `test_motors`, `test_ultrasonic`, `test_bmp180`, `test_mpu9150`, `test_servos`, `test_bluetooth`).
-  - `src/lib/` — Self-contained hardware drivers with explicit hardware injection (`motor_driver.py`, `bmp180.py`, `mpu9150.py`, `ultrasonic.py`, `servo.py`, `bluetooth.py`).
+  - `src/lib/` — Self-contained hardware drivers (part-named: `tb6612fng.py`, `bmp180.py`, `mpu9150.py`) and hardware-agnostic abstractions (role-named: `drive.py`, `ultrasonic.py`, `servo.py`, `serial_link.py`) with explicit hardware injection.
 - `tests/` — Host-side CPython `unittest` suite using lightweight MicroPython fakes (`tests/fakes.py`).
 - `diagrams/` — Fritzing source (`.fzz`) and rendered breadboard wiring diagram (`.png`).
 - `ref/` — Historical reference scripts and C snippets (excluded from linting/typechecking).

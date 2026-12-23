@@ -7,7 +7,7 @@ Pyboard pins TX=X3 -> HC-05 RXD, RX=X4 -> HC-05 TXD).
 import asyncio
 
 
-class BluetoothLink:
+class SerialLink:
     """Line-buffered serial link over UART for teleop commands and telemetry."""
 
     def __init__(self, uart, max_line_len=256):

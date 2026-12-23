@@ -44,7 +44,7 @@ uv run mpremote mount src + repl
 ```
 Then inside the REPL, `import shakedown` and run each check one at a time, updating `src/config.py` with the measured values:
 
-### Motors (`TB6612FNG` — `src/lib/motor_driver.py`)
+### Motors (`TB6612FNG` — `src/lib/tb6612fng.py` & `src/lib/drive.py`)
 - [ ] **Verify `machine.PWM` on `Y7` / `Y8` at 20 kHz**: Run `shakedown.test_motors()` with wheels lifted off the desk! Confirm both motors spin smoothly without audible whine.
 - [ ] **Confirm left vs. right mapping**: Is `motor_a` the left wheel or right wheel? Toggle `MOTOR_SWAP_SIDES` in `src/config.py` if swapped.
 - [ ] **Confirm forward polarity**: With `drive(0.5, 0.5)` (positive speed), do both wheels spin *forward*? Toggle `MOTOR_A_INVERT` / `MOTOR_B_INVERT` in `src/config.py` as needed.

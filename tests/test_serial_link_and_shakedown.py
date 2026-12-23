@@ -1,4 +1,4 @@
-"""Host-side unit tests for BluetoothLink, Rover, and full shakedown smoke tests."""
+"""Host-side unit tests for SerialLink, Rover, and full shakedown smoke tests."""
 
 from __future__ import annotations
 
@@ -17,13 +17,13 @@ if SRC_DIR not in sys.path:
     sys.path.insert(0, SRC_DIR)
 
 
-class TestBluetoothLink(unittest.TestCase):
+class TestSerialLink(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
-        sys.modules.pop("lib.bluetooth", None)
-        self.bt_mod = importlib.import_module("lib.bluetooth")
+        sys.modules.pop("lib.serial_link", None)
+        self.bt_mod = importlib.import_module("lib.serial_link")
         self.uart = FakeUART(2, 9600)
-        self.link = self.bt_mod.BluetoothLink(self.uart)
+        self.link = self.bt_mod.SerialLink(self.uart)
 
     def test_poll_line_reassembles_partial_chunks(self):
         self.uart.feed_rx(b"DRIVE ")
@@ -45,7 +45,7 @@ class TestBluetoothLink(unittest.TestCase):
         self.assertEqual(self.uart.tx_log[1], b"IMU ax=-0.500 gz=1.235 id=7\n")
 
     def test_oversized_lines_are_dropped_even_with_newline(self):
-        small = self.bt_mod.BluetoothLink(self.uart, max_line_len=16)
+        small = self.bt_mod.SerialLink(self.uart, max_line_len=16)
         self.uart.feed_rx(b"x" * 32)
         self.assertIsNone(small.poll_line())
         self.uart.feed_rx(b"y" * 24 + b"\nHELLO\n")
@@ -59,12 +59,13 @@ class TestRoverAndShakedown(unittest.TestCase):
             "rover",
             "shakedown",
             "config",
-            "lib.motor_driver",
+            "lib.tb6612fng",
+            "lib.drive",
             "lib.ultrasonic",
             "lib.bmp180",
             "lib.mpu9150",
             "lib.servo",
-            "lib.bluetooth",
+            "lib.serial_link",
         ):
             sys.modules.pop(name, None)
 

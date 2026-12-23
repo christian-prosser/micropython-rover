@@ -1,4 +1,4 @@
-"""Host-side unit tests for Ultrasonic and SafeServo / PanTilt drivers."""
+"""Host-side unit tests for Ultrasonic and BoundedServo / PanTilt drivers."""
 
 from __future__ import annotations
 
@@ -63,14 +63,14 @@ class TestUltrasonic(unittest.TestCase):
         self.assertAlmostEqual(dist_a, 10.0, delta=0.05)
 
 
-class TestSafeServo(unittest.TestCase):
+class TestBoundedServo(unittest.TestCase):
     def setUp(self):
         self.ctx = install_fakes()
         sys.modules.pop("lib.servo", None)
         self.sv = importlib.import_module("lib.servo")
 
     def test_initial_angle_is_none_until_commanded_and_after_release(self):
-        servo = self.sv.SafeServo(1, min_angle=-45, max_angle=45)
+        servo = self.sv.BoundedServo(1, min_angle=-45, max_angle=45)
         self.assertIsNone(servo.angle())
         self.assertEqual(servo.angle(90), 45)
         self.assertEqual(self.ctx["servos"][1].angle(), 45)
@@ -82,7 +82,7 @@ class TestSafeServo(unittest.TestCase):
         self.assertEqual(self.ctx["servos"][1].pulse_width(), 0)
 
     def test_invert_and_calibrate(self):
-        servo = self.sv.SafeServo(1, min_angle=-60, max_angle=60, invert=True)
+        servo = self.sv.BoundedServo(1, min_angle=-60, max_angle=60, invert=True)
         logical = servo.angle(30, time_ms=200)
         self.assertEqual(logical, 30)
         self.assertEqual(servo.angle(), 30)
@@ -93,15 +93,15 @@ class TestSafeServo(unittest.TestCase):
         self.assertEqual(self.ctx["servos"][1].calibration()[:3], (600, 2400, 1500))
 
     def test_sweep_angles_is_pure_clamped_and_reaches_endpoint(self):
-        servo = self.sv.SafeServo(2, min_angle=-30, max_angle=30)
+        servo = self.sv.BoundedServo(2, min_angle=-30, max_angle=30)
         angles = list(servo.sweep_angles(-40, 25, step_deg=20))
         self.assertEqual(angles, [-30, -10, 10, 25])
         # Pure generator performs zero sleeps
         self.assertEqual(self.ctx["clock"].sleeps_ms, [])
 
     def test_pantilt_look_center_and_release(self):
-        pan = self.sv.SafeServo(1, min_angle=-50, max_angle=50, center_angle=5)
-        tilt = self.sv.SafeServo(2, min_angle=-20, max_angle=30, center_angle=0)
+        pan = self.sv.BoundedServo(1, min_angle=-50, max_angle=50, center_angle=5)
+        tilt = self.sv.BoundedServo(2, min_angle=-20, max_angle=30, center_angle=0)
         pt = self.sv.PanTilt(pan, tilt)
         self.assertEqual(pt.look(80, -40), (50, -20))
         self.assertEqual(pt.center(), (5, 0))

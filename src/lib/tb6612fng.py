@@ -1,7 +1,4 @@
-"""TB6612FNG dual H-bridge motor driver and decoupled differential-drive controller.
-
-SparkFun Dual Motor Driver - TB6612FNG (1A):
-https://www.sparkfun.com/products/9457
+"""Toshiba TB6612FNG dual H-bridge DC motor driver for MicroPython.
 
 TB6612FNG Truth Table:
 | IN1 | IN2 | PWM | STBY | OUT1 | OUT2 | Mode                 |
@@ -14,8 +11,8 @@ TB6612FNG Truth Table:
 | L   | L   | H/L | H    | OFF  | OFF  | Stop (High-Z coast)  |
 | H/L | H/L | H/L | L    | OFF  | OFF  | Standby (High-Z)     |
 
-All speeds are normalized to [-1.0, +1.0] and all low-level methods are
-non-blocking so they compose cleanly with `asyncio` control loops.
+All speeds are normalized to [-1.0, +1.0] and all methods are non-blocking so
+they compose cleanly with `asyncio` control loops.
 """
 
 import machine
@@ -191,91 +188,6 @@ class TB6612FNG:
         self.standby()
         self.motor_a.deinit()
         self.motor_b.deinit()
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, _exc_type, _exc_val, _exc_tb):
-        self.standby()
-        return False
-
-
-class DifferentialDrive:
-    """Chassis-level differential drive over any two `MotorChannel`-like motors.
-
-    All commands are normalized to [-1.0, +1.0]. Handles optional deadband
-    compensation (`min_duty`), per-side straight-line trim, and arcade mixing.
-    """
-
-    def __init__(
-        self,
-        left,
-        right,
-        min_duty=0.0,
-        left_trim=1.0,
-        right_trim=1.0,
-        standby_fn=None,
-    ):
-        if not (0.0 <= min_duty < 1.0):
-            raise ValueError("min_duty must be in [0.0, 1.0)")
-        if left_trim <= 0.0 or right_trim <= 0.0:
-            raise ValueError("trim values must be > 0")
-        self.left = left
-        self.right = right
-        self.min_duty = float(min_duty)
-        self.left_trim = float(left_trim)
-        self.right_trim = float(right_trim)
-        self._standby_fn = standby_fn
-
-    @property
-    def speeds(self):
-        """Current `(left_speed, right_speed)` applied to the channels."""
-        return (self.left.speed, self.right.speed)
-
-    def _scale(self, command, trim):
-        if command == 0.0:
-            return 0.0
-        sign = 1.0 if command > 0.0 else -1.0
-        mag = min(abs(command), 1.0) * trim
-        if mag <= 0.0:
-            return 0.0
-        if self.min_duty > 0.0:
-            mag = self.min_duty + mag * (1.0 - self.min_duty)
-        if mag > 1.0:
-            mag = 1.0
-        return sign * mag
-
-    def drive(self, left, right):
-        """Set left and right wheel commands independently in [-1.0, +1.0]."""
-        self.left.set_speed(self._scale(left, self.left_trim))
-        self.right.set_speed(self._scale(right, self.right_trim))
-
-    def arcade(self, throttle, turn):
-        """Mix `throttle` and `turn` in [-1.0, +1.0] (`+turn` turns right)."""
-        left = throttle + turn
-        right = throttle - turn
-        peak = max(abs(left), abs(right))
-        if peak > 1.0:
-            left /= peak
-            right /= peak
-        self.drive(left, right)
-
-    def coast(self):
-        """Coast both wheels (non-blocking)."""
-        self.left.coast()
-        self.right.coast()
-
-    def brake(self):
-        """Active short-brake both wheels (non-blocking)."""
-        self.left.brake()
-        self.right.brake()
-
-    def standby(self):
-        """Put underlying motor driver in standby (or coast if no standby hook)."""
-        if self._standby_fn is not None:
-            self._standby_fn()
-        else:
-            self.coast()
 
     def __enter__(self):
         return self
