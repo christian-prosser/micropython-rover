@@ -1,6 +1,6 @@
 # micropython-rover
 
-MicroPython firmware for a **Pyboard v1.0 (`PYBV10`, STM32F405RGT6)** wheeled rover, targeting **MicroPython v1.29.0**.
+MicroPython firmware for a **Pyboard v1.0 (`PYBV10`, STM32F405RGT6)** tracked rover built on the [Tamiya 70108 Tracked Vehicle Chassis](https://www.tamiya.com/english/products/70108/index.html) and [Tamiya 70097 Twin-Motor Gearbox](https://www.tamiya.com/english/products/70097/index.html), targeting **MicroPython v1.29.0**.
 
 > See [`TODO.md`](TODO.md) for wiring safety checks, bench bring-up calibrations, and the planned feature roadmap.
 

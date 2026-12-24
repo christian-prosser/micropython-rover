@@ -1,8 +1,9 @@
 # MicroPython Rover — Project & Agent Guide
 
-This repository contains MicroPython firmware for a **Pyboard v1.0 (`PYBV10`)** wheeled rover.
+This repository contains MicroPython firmware for a **Pyboard v1.0 (`PYBV10`)** tracked rover.
 
 - **Board:** Pyboard v1.0 (`PYBV10`, STM32F405RGT6, 168 MHz, 192 KB RAM, ~95 KB usable `/flash`, 8 MHz HSE crystal, MCP1802 LDO max **10V** on `V+`/`VIN`, no underside JST battery pads).
+- **Chassis & Drivetrain:** Tamiya 70108 Tracked Vehicle Chassis + Tamiya 70097 Twin-Motor Gearbox (2× mirrored FA-130 1.5–3.0V brushed DC motors, ~150 mA no-load / ~2.1 A stall at 3V, 58.2:1 or 203.7:1 gear ratio; skid-steer tracks).
 - **Firmware target:** **MicroPython v1.29.0** (`PYBV10-*.dfu` — never flash `PYBV11`).
 - **Type stubs:** `micropython-stm32-pybv11-stubs` (v1.29.0) — PyPI has no separate `pybv10` stub package, and v1.0/v1.1 share the exact same STM32F405RGT6 MCU, pinout, and APIs.
 

@@ -41,8 +41,10 @@ Auditing the Fritzing netlist (`diagrams/MicroPython Rover wiring diagram.fzz`) 
 - [ ] **Check HC-05 `VCC` voltage rating (`3V3` vs 5V `VIN`)**:
   - Diagram wires `HC-05.VCC` to Pyboard **`3V3`**.
   - Most blue ZS-040 HC-05 breakouts have an onboard 3.3V regulator requiring **3.6V–6V** on `VCC` (while `TXD`/`RXD` remain 3.3V logic). Check the breakout silkscreen and move `VCC` to regulated 5V if required.
-- [ ] **Check battery voltage (1S vs 2S LiPo) and untethered `VIN` power rail**:
+- [ ] **Check battery voltage (1S vs 2S LiPo), FA-130 motor limits, and untethered `VIN` power rail**:
   - The diagram's LiPo part is named `Turnigy_1000mAh_2S_20C_Lipo` (7.4V) but labeled `3.7V` (1S), and only connects to `TB6612FNG.VM` — Pyboard `VIN`, the two Hitec HS-55 servos, and SRF04 currently only receive power via USB.
+  - **Tamiya 70097 FA-130 motors** are rated **1.5V–3.0V** (~150 mA no-load, **~2.1 A stall at 3V** — above TB6612FNG's 1.2 A continuous rating, within its 3.2 A peak). A **1S 3.7V LiPo** is appropriate for stock FA-130s; running a 2S 7.4V LiPo at full duty will overheat/burn out stock 3V brushes.
+  - **Brush noise suppression**: Confirm whether **0.1 µF ceramic capacitors** are soldered across each FA-130 motor's terminals (Tamiya 130 brushed motors generate heavy EMI that can glitch I2C or reset the Pyboard).
   - **Warning**: Hitec HS-55 servos and SRF04 are **5V (4.8V–6.0V max)** devices — never connect a 2S 7.4V LiPo directly to `VIN` with servos/SRF04 attached; use a 5V BEC/buck converter.
   - Test for brown-outs when motors or both servos start; add bulk capacitance (470–1000 µF) across the servo/motor rail if needed.
 - [ ] **Verify ultrasonic `ECHO` pin (`Y4`)**:
@@ -58,12 +60,14 @@ uv run mpremote mount src + repl
 ```
 Then inside the REPL, `import shakedown` and run each check one at a time, updating `src/config.py` with the measured values:
 
-### Motors (`TB6612FNG` — `src/lib/tb6612fng.py` & `src/lib/drive.py`)
-- [ ] **Verify `machine.PWM` on `Y7` / `Y8` at 20 kHz**: Run `shakedown.test_motors()` with wheels lifted off the desk! Confirm both motors spin smoothly without audible whine.
-- [ ] **Confirm left vs. right mapping**: Is `motor_a` the left wheel or right wheel? Toggle `MOTOR_SWAP_SIDES` in `src/config.py` if swapped.
-- [ ] **Confirm forward polarity**: With `drive(0.5, 0.5)` (positive speed), do both wheels spin *forward*? Toggle `MOTOR_A_INVERT` / `MOTOR_B_INVERT` in `src/config.py` as needed.
-- [ ] **Measure motor stall deadband**: Find the lowest normalized duty (`0.0..1.0`) where each wheel reliably starts turning on the floor under battery power (often `0.25`–`0.35`). Record `MOTOR_MIN_DUTY` in `src/config.py`.
-- [ ] **Check straight-line trim**: Do both wheels run at the same speed at equal duty? If the rover drifts left/right, record `MOTOR_LEFT_TRIM` / `MOTOR_RIGHT_TRIM` in `src/config.py`.
+### Motors & Tracked Drivetrain (Tamiya 70108 + 70097 Twin-Motor Gearbox — `src/lib/tb6612fng.py` & `src/lib/drive.py`)
+- [ ] **Note assembled gear ratio**: Check whether the Tamiya 70097 gearbox is built in **58.2:1** (high-speed) or **203.7:1** (high-torque) configuration.
+- [ ] **Verify `machine.PWM` on `Y7` / `Y8` at 20 kHz**: Run `shakedown.test_motors()` with tracks lifted off the desk! Confirm both tracks run smoothly without audible whine.
+- [ ] **Confirm left vs. right mapping**: Is `motor_a` the left track or right track? Toggle `MOTOR_SWAP_SIDES` in `src/config.py` if swapped.
+- [ ] **Confirm forward polarity**: Because the Tamiya 70097 mounts both FA-130 motors mirrored, one side will likely need `MOTOR_A_INVERT = True` or `MOTOR_B_INVERT = True` in `src/config.py` so `drive(0.5, 0.5)` drives both tracks forward.
+- [ ] **Measure track stall deadband**: Find the lowest normalized duty (`0.0..1.0`) where each track reliably starts moving on the floor under battery power (often `0.25`–`0.35`). Record `MOTOR_MIN_DUTY` in `src/config.py`.
+- [ ] **Check straight-line trim**: Do both tracks run at the same speed at equal duty? If the rover drifts left/right, record `MOTOR_LEFT_TRIM` / `MOTOR_RIGHT_TRIM` in `src/config.py`.
+- [ ] **Avoid prolonged stalls**: Stock FA-130 stall current (~2.1 A at 3V) exceeds TB6612FNG's 1.2 A continuous rating — plan to add soft-start / slew-rate ramping in Stage 2 (`feat/teleop-and-telemetry`).
 
 ### I2C Buses (`BMP180` + `MPU-9150`)
 - [ ] **Scan both I2C buses**: Run `shakedown.scan_i2c()`.
@@ -102,5 +106,6 @@ Then inside the REPL, `import shakedown` and run each check one at a time, updat
 3. **Host-Side PC Companion Tool (`tools/`)**:
    - Windows Python script (outside `src/`, zero `/flash` cost) connecting over Bluetooth COM port for keyboard teleop, telemetry recording, and live sonar-sweep / map plotting.
 4. **Exploration & SLAM (`feat/exploration`)**:
-   - **Odometry decision**: Current hardware has DC motors without wheel encoders. Decide whether to start with reactive exploration + servo-swept ultrasonic + IMU heading (coarse occupancy map), or add wheel encoders / a VL53L1X ToF sensor for accurate metric SLAM.
+   - **Skid-steer odometry reality**: Tracked vehicles deliberately slip laterally when turning, so even with track/sprocket encoders, turn odometry drifts — rely on the **MPU-9150 gyro** as the primary heading source during turns.
+   - **Sensor/hardware upgrades to consider later**: Drop-in 6V low-current 130 motors (e.g., Pololu) if stall current trips TB6612FNG, optical/Hall sprocket encoders for forward distance, or a VL53L1X ToF laser ranger for cleaner distance scans than ultrasonic.
    - **Compute split**: Pyboard STM32F405 (192 KB RAM) handles real-time control, sensor fusion, and local obstacle avoidance, while streaming scans/pose over Bluetooth to Windows for full SLAM/visualization.
