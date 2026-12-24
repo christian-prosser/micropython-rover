@@ -1,0 +1,58 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "MicroPython: Live Run (mount src)",
+            "type": "shell",
+            "command": "uv run mpremote mount src + exec \"import main\"",
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Open REPL",
+            "type": "shell",
+            "command": "uv run mpremote repl",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Mount src and REPL",
+            "type": "shell",
+            "command": "uv run mpremote mount src + repl",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Deploy src/ to /flash",
+            "type": "shell",
+            "command": "uv run mpremote fs cp -r src/. :/flash/",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Check /flash Free Space",
+            "type": "shell",
+            "command": "uv run mpremote exec \"import os; s = os.statvfs('/flash'); print(s[0] * s[3], 'bytes free of', s[0] * s[2])\"",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Soft Reset",
+            "type": "shell",
+            "command": "uv run mpremote soft-reset",
+            "problemMatcher": []
+        },
+        {
+            "label": "MicroPython: Install/Update STM32 Pyboard Stubs",
+            "type": "shell",
+            "command": "uv pip install -U micropython-stm32-pybv11-stubs --target typings",
+            "problemMatcher": []
+        },
+        {
+            "label": "Check: Tests, Lint & Typecheck",
+            "type": "shell",
+            "command": "uv run python -B -m unittest discover -s tests -v; uv run ruff check src tests; uv run pyright",
+            "group": "test",
+            "problemMatcher": []
+        }
+    ]
+}

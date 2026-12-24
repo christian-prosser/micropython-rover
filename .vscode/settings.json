@@ -1,0 +1,18 @@
+{
+    "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+    "python.analysis.stubPath": "${workspaceFolder}/typings",
+    "python.analysis.typeshedPaths": [
+        "${workspaceFolder}/typings"
+    ],
+    "python.analysis.extraPaths": [
+        "${workspaceFolder}/typings",
+        "${workspaceFolder}/src"
+    ],
+    "python.analysis.diagnosticSeverityOverrides": {
+        "reportMissingModuleSource": "none"
+    },
+    "files.exclude": {
+        "**/__pycache__": true,
+        "**/.ruff_cache": true
+    }
+}

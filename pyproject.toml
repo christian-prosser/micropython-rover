@@ -1,0 +1,50 @@
+[project]
+name = "micropython-rover"
+version = "0.2.0"
+description = "MicroPython rover firmware for Pyboard (STM32F405)"
+readme = "README.md"
+requires-python = ">=3.11"
+# Host-side tooling lives in [dependency-groups].dev;
+# device code runs on MicroPython from internal /flash (see src/).
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mpremote>=1.24.0",
+    "pyright>=1.1.390",
+    "ruff>=0.8.0",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = ["ref", "typings", ".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B"]
+ignore = [
+    "E501", # handled by formatter where practical
+]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "config",
+    "rover",
+    "shakedown",
+    "lib",
+    "tests",
+]
+
+[tool.pyright]
+include = ["src"]
+exclude = ["**/__pycache__", ".venv", "typings", "ref"]
+ignore = ["typings"]
+stubPath = "typings"
+typeshedPath = "typings"
+# Keep only `src` (not `src/lib`) so imports stay strictly `from lib.<module> import ...`
+extraPaths = ["typings", "src"]
+typeCheckingMode = "standard"
+pythonPlatform = "Linux"
+reportMissingModuleSource = "none"
+reportOptionalMemberAccess = "information"
+reportOptionalCall = "information"
