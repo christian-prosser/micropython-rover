@@ -109,6 +109,7 @@ Then inside the REPL, `import shakedown` and run each check one at a time, updat
 3. **Host-Side PC Companion Tool (`tools/`)**:
    - Windows Python script (outside `src/`, zero `/flash` cost) connecting over Bluetooth COM port for keyboard teleop, telemetry recording, and live sonar-sweep / map plotting.
 4. **Exploration & SLAM (`feat/exploration`)**:
+   - **Chassis upgrade (planned)**: Current chassis uses Tamiya 70098 Universal Plate (160×60 mm) + 70143 Universal Arm Set — workable for initial shakedown, but cramped, flexible under track tension, and transmits motor vibration to the IMU. Replace with a cleaner, stiffer chassis later (e.g., custom 3D-printed / laser-cut multi-deck frame with proper standoffs, cable routing, isolated IMU/magnetometer mounting away from motor currents, or a rigid chassis kit with integrated wheel encoders).
    - **Skid-steer odometry reality**: Tracked vehicles deliberately slip laterally when turning, so even with track/sprocket encoders, turn odometry drifts — rely on the **MPU-9150 gyro** as the primary heading source during turns.
    - **Sensor/hardware upgrades to consider later**: Drop-in 6V low-current 130 motors (e.g., Pololu) if stall current trips TB6612FNG, optical/Hall sprocket encoders for forward distance, or a VL53L1X ToF laser ranger for cleaner distance scans than ultrasonic.
    - **Compute split**: Pyboard STM32F405 (192 KB RAM) handles real-time control, sensor fusion, and local obstacle avoidance, while streaming scans/pose over Bluetooth to Windows for full SLAM/visualization.
