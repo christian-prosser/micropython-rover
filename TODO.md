@@ -60,7 +60,7 @@ uv run mpremote mount src + repl
 ```
 Then inside the REPL, `import shakedown` and run each check one at a time, updating `src/config.py` with the measured values:
 
-### Motors & Tracked Drivetrain (Tamiya 70108 + 70097 Twin-Motor Gearbox — `src/lib/tb6612fng.py` & `src/lib/drive.py`)
+### Motors & Tracked Drivetrain (Tamiya 70229 32 mm Track Set + 70097 Twin-Motor Gearbox — `src/lib/tb6612fng.py` & `src/lib/drive.py`)
 - [ ] **Note assembled gear ratio**: Check whether the Tamiya 70097 gearbox is built in **58.2:1** (high-speed) or **203.7:1** (high-torque) configuration.
 - [ ] **Verify `machine.PWM` on `Y7` / `Y8` at 20 kHz**: Run `shakedown.test_motors()` with tracks lifted off the desk! Confirm both tracks run smoothly without audible whine.
 - [ ] **Confirm left vs. right mapping**: Is `motor_a` the left track or right track? Toggle `MOTOR_SWAP_SIDES` in `src/config.py` if swapped.
