@@ -101,7 +101,10 @@ uv run pyright
 | MPU-9150 9-DOF IMU | I2C Bus 2 (`Y`) | `SCL=Y9`, `SDA=Y10` |
 | SRF04 / HC-SR04 Ultrasonic | GPIO | `TRIG=Y3`, `ECHO=Y4` |
 | HC-05 Bluetooth Module | UART 2 | `TX=X3` (→ RXD), `RX=X4` (→ TXD) |
-| Servos 1 & 2 | Servo Headers | `X1`, `X2` |
+| ServoCity SPT50 Pan/Tilt (2× Hitec HS-55) | Servo Headers | `X1` (pan, 2:1 geared), `X2` (tilt, direct) |
+| SanDisk 16 GB microSD | Onboard SD Slot | `/sd` (mounted on demand for logs/maps; create `/flash/SKIPSD`) |
+
+*(Unused spare on hand: Feetech FS90R continuous rotation servo.)*
 
 ## Wiring Diagram
 

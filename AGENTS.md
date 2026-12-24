@@ -20,9 +20,10 @@ Derived from `diagrams/MicroPython Rover wiring diagram_bb.png` and `src/config.
 | **MPU-9150 9-DOF IMU** | I2C Bus 2 (`Y`) | `SCL=Y9`, `SDA=Y10` | 3.3V power, MPU addr `0x68` (104), Mag addr `0x0C` (12) |
 | **SRF04 / HC-SR04 Ultrasonic** | GPIO | `TRIG=Y3`, `ECHO=Y4` | VCC on `VIN` (5V); `Y4` is 5V-tolerant; avoid `X5`/`X6` |
 | **HC-05 Bluetooth Serial** | UART 2 | `TX=X3` (to HC-05 RXD), `RX=X4` (to HC-05 TXD) | Verify VCC rating (`3V3` vs `VIN`) on breakout |
-| **Servos 1 & 2** | Servo headers | `Servo(1)=X1`, `Servo(2)=X2` | Powered from `VIN` |
+| **ServoCity SPT50 Pan/Tilt (2× Hitec HS-55)** | Servo headers | `Servo(1)=X1`, `Servo(2)=X2` | Powered from `VIN` (4.8–6.0V); **SPT50 pan has a 2:1 overdrive gear ratio** (`±45°` servo ≈ `±90°` turret); tilt is direct-drive |
 | **Onboard LEDs & USR Switch** | Built-in | `pyb.LED(1..4)`, `pyb.Switch()` | Available on all Pyboard v1.x |
-| **Internal Flash & Optional SD** | `/flash` (code), `/sd` (logs) | Built-in flash (~95 KB on PYBv1.0) | Deploy `src/` to `/flash`; add `/flash/SKIPSD` if SD card is inserted for logging |
+| **Internal Flash & SanDisk 16 GB microSD** | `/flash` (code), `/sd` (logs) | Built-in flash (~95 KB on PYBv1.0) + 16 GB SD | Deploy `src/` to `/flash`; create `/flash/SKIPSD` so Pyboard boots `/flash` while SD is inserted for on-demand logging |
+| **Spare (unused)** | — | Feetech FS90R continuous servo | Not currently wired (speed-controlled via `pyb.Servo.speed(-100..100)` if used later) |
 
 ---
 

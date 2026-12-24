@@ -38,11 +38,15 @@ ULTRASONIC_ECHO = "Y4"
 ULTRASONIC_TIMEOUT_US = const(30_000)  # ~5 m max range
 ULTRASONIC_COOLDOWN_MS = const(60)  # minimum acoustic echo settling time
 
-# --- Pan/Tilt Servos (Pyboard servo headers X1, X2) ---
-# TODO(hardware): Verify which header is pan vs tilt and measure safe mechanical stops.
+# --- ServoCity SPT50 Pan/Tilt with 2x Hitec HS-55 Servos (Pyboard X1, X2) ---
+# NOTE: SPT50 pan axis has a 2:1 overdrive gear ratio (e.g. +/-45 deg servo = +/-90 deg turret)
+# and tilt is direct-drive (~90 deg range). Keep servo angles conservative to avoid twisting
+# ultrasonic/tilt wiring.
+# TODO(hardware): Verify which header is pan vs tilt and measure exact mechanical stops.
 SERVO_PAN_ID = const(1)  # X1
-SERVO_PAN_MIN = const(-60)
-SERVO_PAN_MAX = const(60)
+SERVO_PAN_GEAR_RATIO = 2.0  # turret_deg = servo_deg * SERVO_PAN_GEAR_RATIO
+SERVO_PAN_MIN = const(-45)  # servo degrees (~-90 deg turret on 2:1 SPT50)
+SERVO_PAN_MAX = const(45)  # servo degrees (~+90 deg turret on 2:1 SPT50)
 SERVO_PAN_CENTER = const(0)
 
 SERVO_TILT_ID = const(2)  # X2

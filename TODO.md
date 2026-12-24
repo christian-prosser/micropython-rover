@@ -13,9 +13,9 @@ per-component calibrations, and planned software features toward exploration / S
   ```powershell
   uv run mpremote exec "import sys; print(sys.implementation)"
   ```
-- [ ] **Decide on USB mode & microSD logging (`SKIPSD`)**:
+- [ ] **Configure `SKIPSD` for the SanDisk 16 GB microSD & USB mode**:
   - Firmware deploys from `src/` to internal `/flash/` (~95 KB usable on PYBv1.0; currently **57.1 KB** — see `src/boot.py` for `.mpy` / frozen / `/sd` escalation options).
-  - If a microSD card is inserted, Pyboard boots `/sd` instead of `/flash` unless an empty `/flash/SKIPSD` file exists. Either remove the SD card during bring-up or create `/flash/SKIPSD` (`uv run mpremote exec "open('/flash/SKIPSD','w').close()"`).
+  - Because a **SanDisk 16 GB microSD** card is installed, the Pyboard will automatically boot `/sd` instead of `/flash` unless you create an empty `/flash/SKIPSD` file (`uv run mpremote exec "open('/flash/SKIPSD','w').close()"` — or pop the card out during initial bring-up). Once `SKIPSD` is in place, you can mount the 16 GB card on demand (`os.mount(pyb.SDCard(), "/sd")`) for SLAM maps and telemetry logs.
   - Once `mpremote` is working reliably, consider uncommenting `pyb.usb_mode("VCP")` in `src/boot.py` to disable USB Mass Storage (`D:/`) and prevent Windows/Pyboard FAT corruption.
 
 ---
@@ -84,9 +84,12 @@ Then inside the REPL, `import shakedown` and run each check one at a time, updat
 - [ ] **Verify distance readings**: Run `shakedown.test_ultrasonic()` aimed at a flat target at known distances (e.g., 20 cm, 50 cm, 100 cm).
 - [ ] **Check sensor mounting**: Is the ultrasonic mounted on the pan/tilt servos? Record the height/offset from the rover center once known.
 
-### Servos (`X1`, `X2` — Hitec HS-55)
-- [ ] **Determine safe mechanical limits**: Run `shakedown.test_servos()` carefully with narrow angles first (`-20°` to `+20°`), then expand to find safe `min_angle`, `max_angle`, and `center_angle` for `Servo(1)` and `Servo(2)` without binding the mount.
-- [ ] **Record servo assignment**: Confirm which is pan (`X1` vs `X2`) and which is tilt, and update `src/config.py`.
+### Servos (ServoCity SPT50 Pan/Tilt + 2× Hitec HS-55 on `X1`, `X2`)
+- [ ] **Account for the SPT50 2:1 pan gear ratio**: The SPT50 pan axis is geared **2:1** (`±45°` servo ≈ `±90°` turret, 180°+ total sweep), while tilt is direct-drive (~90° range). Keep initial servo limits conservative (`SERVO_PAN_MIN/MAX = -45/+45`) so ultrasonic/tilt cables can't twist or snag.
+- [ ] **Determine safe mechanical limits**: Run `shakedown.test_servos()` carefully with narrow angles first (`-20°` to `+20°` servo = `±40°` pan turret!), then expand to find safe `min_angle`, `max_angle`, and `center_angle` for `Servo(1)` and `Servo(2)` without binding the mount or pulling wires.
+- [ ] **Verify true turret angle vs. servo angle**: Record actual `SERVO_PAN_GEAR_RATIO` (nominally `2.0`) and center offset in `src/config.py` — critical so future sonar sweeps plot obstacles at the true bearing!
+- [ ] **Record servo assignment**: Confirm which header is pan (`X1` vs `X2`) and which is tilt, and update `src/config.py`.
+- *(Note: unused **Feetech FS90R** continuous rotation servo on hand if needed later — controlled via `pyb.Servo.speed(-100..100)`, not `angle()`.)*
 
 ### Bluetooth (`HC-05` — UART 2 `X3`/`X4`)
 - [ ] **Verify baud rate & pairing**: Confirm default HC-05 data-mode baud rate (usually `9600`, sometimes `38400` or `115200`) and PIN (`1234` or `0000`).
